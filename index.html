@@ -3226,6 +3226,7 @@ setTimeout(function(){finish(false)},7600);
       <label>名字</label><input id="m-name" placeholder="My Name">
       <label>Username (@)</label><input id="m-handle">
       <label>Bio (shown on your profile and shared with characters)</label><textarea id="m-bio" rows="3"></textarea>
+      <label>我的锁脸参照图</label><div class="profile-avatar-row"><button class="av" id="m-face-edit" type="button">＋</button><button class="btn" id="m-face-clear" type="button">移除参照图</button></div><p class="note">独立于头像。只在你选择生成包含自己的照片时上传给生图服务。</p>
     </div>
   </div>
   <div class="body settings-sub" id="settings-imageapi" style="display:none">
@@ -3251,6 +3252,7 @@ setTimeout(function(){finish(false)},7600);
       <div id="test-imageapi-out" class="note" style="min-height:0;word-break:break-all"></div>
       <button class="btn fill" id="save-imageapi">保存生图Settings</button>
     </div>
+    <div class="cap">视频生成 API</div><div class="card"><label>视频 API URL</label><input id="c-video-base" placeholder="兼容 /v1/videos 的 HTTPS 地址"><label>视频 API Key</label><input id="c-video-key" type="password" placeholder="填写视频接口密钥"><label>视频模型 ID</label><input id="c-video-model" placeholder="服务商支持的视频模型 ID"><label>时长（秒）</label><select id="c-video-seconds"><option value="4">4</option><option value="8">8</option><option value="12">12</option></select><button class="btn fill" id="save-videoapi" type="button">保存视频设置</button><p class="note">需要服务商实现兼容的 /videos 创建、查询和下载接口。不会自动向视频服务上传锁脸照片。</p></div>
   </div>
   <div class="body settings-sub" id="settings-data" style="display:none">
     <div class="cap">Data & Backup</div><div class="card">
@@ -6515,7 +6517,7 @@ function reply(){
   if(!h.length)return toast('先发点什么吧');
   if(!S.cfg.key)return toast('请先在设置里填写 API Key');gen();
 }
-async function faceCompress(file){const url=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});const k=Math.min(1,800/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.88)}
+async function faceCompress(file){if(!file||!file.type.startsWith('image/')||file.size>25*1024*1024)throw Error('请选择 25 MB 以内的图片');const url=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});const k=Math.min(1,800/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(img.width*k));cv.height=Math.max(1,Math.round(img.height*k));const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.88)}
 async function naiRefPng(url){const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});const r=img.width/img.height,sizes=[[1024,1536],[1536,1024],[1472,1472]];let best=sizes[0],bd=1e9;sizes.forEach(z=>{const d=Math.abs(Math.log(z[0]/z[1]/r));if(d<bd){bd=d;best=z}});const cv=document.createElement('canvas');cv.width=best[0];cv.height=best[1];const g=cv.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height);const k=Math.min(cv.width/img.width,cv.height/img.height),w=img.width*k,h=img.height*k;g.drawImage(img,(cv.width-w)/2,(cv.height-h)/2,w,h);return cv.toDataURL('image/png').split(',')[1]}
 function imgPromptRule(){
  const off='若用户明确要求生成/发图片，image_prompt 填画面描述，否则留空。';
@@ -6528,8 +6530,9 @@ function imgPromptRule(){
  }catch(e){return off}
 }
 async function generateImage(prompt,opt){
- opt=opt||{};const c=opt.cfg||S.cfg,pp=opt.pid&&P(opt.pid),face=opt.noFace?'':(pp&&pp.faceLock)||'';
+ opt=opt||{};const c=opt.cfg||S.cfg,pp=opt.pid&&P(opt.pid),refs=opt.noFace?[]:(opt.faceRefs||[opt.faceRef||(pp&&pp.faceLock)||'']).filter(mioImageSafe),face=refs[0]||'';
  if((c.imageProvider||'gpt')==='novelai'){
+   if(refs.length>1)throw new Error('当前 NovelAI 双人锁脸接口未确认兼容，请分别生成或选用支持多参照图的 GPT 生图接口');
    if(!c.naiKey)throw new Error('请先在「生图 API」里填写 NovelAI Token / 中转站 Key');
    const base=(c.naiBase||'https://image.novelai.net').replace(/\/+$/,'');
    const positive=[c.naiPositive,prompt,c.naiDetail].filter(Boolean).join(', ');
@@ -6556,13 +6559,34 @@ async function generateImage(prompt,opt){
  const base=(c.imageBase||'https://api.openai.com/v1').replace(/\/+$/,'');if(!c.imageKey)throw new Error('请先在「生图 API」里填写 GPT 生图 Key');
  const bits=[c.gptPositive,prompt,c.gptDetail].filter(Boolean);if(c.gptNegative)bits.push('Avoid / negative prompt: '+c.gptNegative);const body={model:c.imageModel||'gpt-image-1',prompt:bits.join('\n\n'),n:Math.max(1,Math.min(4,Number(c.gptN)||1))};if(c.gptSize&&c.gptSize!=='auto')body.size=c.gptSize;if(c.gptQuality&&c.gptQuality!=='auto')body.quality=c.gptQuality;if(c.gptStyle)body.style=c.gptStyle;
  let res;
- if(face){const fd=new FormData();fd.append('model',body.model);fd.append('prompt','Use the person in the reference image as the character. Keep the same face and identity.\n\n'+body.prompt);fd.append('n',String(body.n));if(body.size)fd.append('size',body.size);if(body.quality)fd.append('quality',body.quality);fd.append('image',await (await fetch(face)).blob(),'face.jpg');
+ if(face){const fd=new FormData();fd.append('model',body.model);fd.append('prompt',(refs.length>1?'Use reference 1 for the character and reference 2 for the user; preserve each person’s distinct appearance.':'Use the person in the reference image as the specified subject. Keep the same face and identity.')+'\n\n'+body.prompt);fd.append('n',String(body.n));if(body.size)fd.append('size',body.size);if(body.quality)fd.append('quality',body.quality);for(let i=0;i<refs.length;i++)fd.append(refs.length>1?'image[]':'image',await (await fetch(refs[i])).blob(),'face-'+i+'.jpg');
   res=await fetch(base+'/images/edits',{method:'POST',headers:{'Authorization':'Bearer '+c.imageKey},body:fd});
   if(!res.ok){const tx=await res.text().catch(()=>'');throw new Error('锁脸生图失败，GPT / 中转站 /images/edits 返回 '+res.status+(tx?'（'+tx.replace(/\s+/g,' ').slice(0,140)+'）':'')+'。中转站可能不支持带参照图的接口')}}
  else{res=await fetch(base+'/images/generations',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.imageKey},body:JSON.stringify(body)});if(!res.ok){const tx=await res.text().catch(()=>'');throw new Error('GPT / 中转站接口返回 '+res.status+(tx?'（'+tx.replace(/\s+/g,' ').slice(0,140)+'）':'')+'，请检查生图服务配置')}}
  const data=await res.json(),item=data.data&&data.data[0];if(!item)throw new Error('接口没有返回图片');if(item.b64_json)return 'data:image/png;base64,'+item.b64_json;if(item.url)return item.url;throw new Error('返回格式不是 data[0].url 或 data[0].b64_json')}
 
 
+function mioCallWait(el,event,ms=10000){return new Promise((ok,no)=>{const done=()=>{clearTimeout(t);el.removeEventListener(event,ready);el.removeEventListener('error',fail)},ready=()=>{done();ok()},fail=()=>{done();no(new Error('无法读取视频，请尝试 MP4 格式'))},t=setTimeout(()=>{done();no(new Error('视频读取超时'))},ms);el.addEventListener(event,ready,{once:true});el.addEventListener('error',fail,{once:true})})}
+async function mioCallVideoFrames(file){
+ if(!file||!/^video\//i.test(file.type))throw Error('请选择视频文件');
+ if(file.size>30*1024*1024)throw Error('视频不能超过 30 MB');
+ const v=document.createElement('video'),url=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.preload='auto';
+ try{
+  const ready=mioCallWait(v,'loadeddata');v.src=url;await ready;
+  if(!v.videoWidth||!Number.isFinite(v.duration)||v.duration<=0||v.duration>60)throw Error('请选择 60 秒以内的视频');
+  const cv=document.createElement('canvas'),scale=Math.min(1,720/Math.max(v.videoWidth,v.videoHeight));cv.width=Math.max(1,Math.round(v.videoWidth*scale));cv.height=Math.max(1,Math.round(v.videoHeight*scale));const ctx=cv.getContext('2d'),frames=[];
+  for(const f of [.12,.5,.86]){const at=Math.min(Math.max(0,v.duration-.03),v.duration*f);if(Math.abs(v.currentTime-at)>.03){const seek=mioCallWait(v,'seeked');v.currentTime=at;await seek}ctx.drawImage(v,0,0,cv.width,cv.height);frames.push(cv.toDataURL('image/jpeg',.82))}
+  return {frames,duration:Math.round(v.duration)};
+ }finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(url)}
+}
+async function mioGenerateVideo(prompt,cfg){
+ const c=cfg||S.cfg,base=String(c.videoBase||'').trim().replace(/\/+$/,''),model=String(c.videoModel||'').trim();if(!/^https:\/\//i.test(base)||!c.videoKey||!model)throw Error('请先在设置 → 生图 API → 视频生成 API 配置支持视频的服务商');
+ const req=async(path,opt={})=>{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),60000);try{const r=await fetch(base+path,{...opt,headers:{Authorization:'Bearer '+c.videoKey},signal:ctl.signal});if(!r.ok)throw Error('视频 API 返回 '+r.status+'；请确认模型与接口兼容');return path.endsWith('/content')?await r.blob():await r.json()}finally{clearTimeout(tm)}};
+ const fd=new FormData();fd.append('model',model);fd.append('prompt',String(prompt).slice(0,4000));fd.append('size','720x1280');fd.append('seconds',['4','8','12'].includes(String(c.videoSeconds))?String(c.videoSeconds):'4');
+ let job=await req('/videos',{method:'POST',body:fd}),id=job&&job.id;if(typeof id!=='string'||!/^[\w-]+$/.test(id))throw Error('视频服务没有返回有效任务 ID');
+ for(let i=0;i<60;i++){if(job.status==='completed'){const b=await req('/videos/'+encodeURIComponent(id)+'/content');if(!b.size||b.size>45*1024*1024||!(b.type.startsWith('video/')||b.type==='application/octet-stream'||!b.type))throw Error('生成的视频格式或大小不受支持');return b.type.startsWith('video/')?b:new Blob([b],{type:'video/mp4'})}if(['failed','cancelled','canceled','expired'].includes(job.status))throw Error('视频生成失败：'+String(job.error?.message||job.status).slice(0,180));await new Promise(r=>setTimeout(r,5000));job=await req('/videos/'+encodeURIComponent(id))}
+ throw Error('视频生成等待超时，请在服务商后台查看任务状态');
+}
 async function embedText(text){
  const c=S.cfg,base=(c.embeddingBase||c.base||'').trim().replace(/\/+$/,''),key=(c.embeddingKey||c.key||'').trim();if(!base)throw new Error('请先配置 Embedding 接口地址');if(!key)throw new Error('请先配置 Embedding API Key');
  const res=await fetch(base+'/embeddings',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:c.embeddingModel||'text-embedding-3-small',input:text})});
@@ -7174,6 +7198,7 @@ function ctcEdit(kind,o,isNew){
  if(kind==='u')f+=`<label>个人简介（显示在聊天 app 个人主页）</label><textarea class="e-sign" rows="3" placeholder="随便写一段文案，比如一句话、签名…">${esc(d.sign||'')}</textarea><label>用户人设（只告诉 AI，不会显示在主页）</label><textarea class="e-bio" rows="8" placeholder="写下你的身份、性格、和角色的关系…">${esc(d.bio||'')}</textarea><button class="btn e-import" type="button" style="margin-top:10px">从文件导入</button><button class="btn e-export" type="button" style="margin-top:10px">导出此人设</button>`;
  if(kind==='p')f+=`<label>简介</label><input class="e-bio" value="${esc(d.bio||'')}" placeholder="简介"><label>绑定用户</label><select class="e-bind"><option value="">不绑定</option>${S.userProfiles.map(u=>`<option value="${esc(u.id)}"${d.boundUser===u.id?' selected':''}>${esc(u.name||'未命名')}</option>`).join('')}</select><label>开场白</label><textarea class="e-greet" rows="2">${esc(d.greet||'')}</textarea><label>角色人设</label><textarea class="e-prompt" rows="7" placeholder="填写角色设定与说话方式">${esc(d.prompt||'')}</textarea><button class="btn e-import" type="button" style="margin-top:10px">从文件导入人设</button><button class="btn e-export" type="button" style="margin-top:10px">导出此人设</button><label>生图锁脸</label><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div class="e-face-pv" style="width:64px;height:64px;border-radius:14px;background:rgba(128,128,128,.14) center/cover no-repeat;display:grid;place-items:center;font-size:12px;color:var(--sub)"></div><button class="btn e-face" type="button" style="margin:0;width:auto;padding:8px 14px">上传参照脸</button><button class="btn e-face-clr" type="button" style="margin:0;width:auto;padding:8px 14px">清除</button></div><div class="ctc-hint">设置后，这个角色生图时会以这张脸作为参照图。GPT 走 /images/edits；NovelAI 4.5 走角色参考，NovelAI 4 走氛围迁移（需要中转站支持）。</div>`+grp;
  if(kind==='n')f+=`<label>身份简介</label><input class="e-bio" value="${esc(d.bio||'')}" placeholder="如：咖啡店老板、他的同事"><label>NPC 设定</label><textarea class="e-prompt" rows="6" placeholder="外貌、性格、说话方式、与角色或用户的关系…">${esc(d.prompt||'')}</textarea><label>绑定联系人</label><select class="e-bind"><option value="">不绑定</option>${S.personas.map(p=>`<option value="${esc(p.id)}"${d.bind===p.id?' selected':''}>${esc(p.name||'未命名联系人')}</option>`).join('')}</select><div class="ctc-hint">绑定后，与该联系人聊天时 AI 会知道这位 NPC 的存在。</div>`+grp;
+ if(kind==='u')f+=`<label>我的生图锁脸</label><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div class="e-face-pv" style="width:64px;height:64px;border-radius:14px;background:rgba(128,128,128,.14) center/cover no-repeat;display:grid;place-items:center;font-size:12px;color:var(--sub)"></div><button class="btn e-face" type="button" style="margin:0;width:auto">上传参照脸</button><button class="btn e-face-clr" type="button" style="margin:0;width:auto">移除</button></div><p class="note">仅此用户账号使用，独立于聊天头像。</p>`;
  const canDel=!isNew&&!(kind==='u'&&S.userProfiles.length<2);
  mask.innerHTML=`<div class="ctc-sheet"><div class="ctc-sh-h"><button class="e-cancel" type="button">取消</button><h3>${isNew?'新增':'编辑'}${T}</h3><button class="e-ok" type="button" style="color:var(--ink);font-weight:700">保存</button></div>${f}${canDel?`<div class="ctc-foot"><button class="btn del e-del" type="button">删除${T}</button></div>`:''}</div>`;
  document.body.appendChild(mask);const q=x=>mask.querySelector(x);
@@ -7191,7 +7216,7 @@ function ctcEdit(kind,o,isNew){
  const dl=q('.e-del');if(dl)dl.onclick=()=>{mask.remove();ctcDel(kind,o)};
  q('.e-ok').onclick=()=>{
   const nm=q('.e-name').value.trim(),v=x=>{const e=q(x);return e?e.value:''};
-  if(kind==='u')Object.assign(o,{name:nm||'未命名用户',handle:v('.e-handle').trim(),bio:v('.e-bio'),sign:v('.e-sign'),avatar:d.avatar||''});
+  if(kind==='u')Object.assign(o,{name:nm||'未命名用户',handle:v('.e-handle').trim(),bio:v('.e-bio'),sign:v('.e-sign'),avatar:d.avatar||'',faceLock:d.faceLock||''});
   else if(kind==='p')Object.assign(o,{name:nm||'未命名联系人',handle:v('.e-handle').trim(),bio:v('.e-bio').trim(),greet:v('.e-greet'),prompt:v('.e-prompt'),boundUser:v('.e-bind'),avatar:d.avatar||'',faceLock:d.faceLock||''});
   else Object.assign(o,{name:nm||'未命名NPC',bio:v('.e-bio').trim(),prompt:v('.e-prompt'),bind:v('.e-bind'),avatar:d.avatar||''});
   if(kind!=='u'){const g=v('.e-grp');o.group=g==='__new'?'':g;if(o.group&&!S.ctcGroups.includes(o.group))S.ctcGroups.push(o.group)}
@@ -7363,9 +7388,14 @@ tp.oninput=()=>{const c=get();if(c)c.prompt=tp.value};tp.onchange=()=>save();th.
    $('#vc-prev').onclick=()=>{const c=get();if(!c||!String(c.html||'').trim())return toast('先写模板，或点“用示例覆盖”');const L=cur?vcList():[];vcOpen(L.length?L[L.length-1]:-1,true,c)}}}
   $('#m-av').innerHTML=av(S.me);$('#ios-name').textContent=S.me.name||'我的资料';$('#m-name').value=S.me.name||'';$('#m-handle').value=S.me.handle||'';$('#m-bio').value=S.me.bio||'';
   $('#ios-theme').textContent=({light:'白天',dark:'夜间',auto:'跟随系统'})[S.theme]||'白天';$('#m-av-edit').innerHTML=av(S.me);
+  {const u=S.userProfiles.find(x=>x.id===S.activeUserProfile),f=$('#m-face-edit');if(f)f.innerHTML=u&&u.faceLock?av({avatar:u.faceLock}):'＋';const b=$('#m-face-clear');if(b)b.disabled=!(u&&u.faceLock)}
+  {const c=S.cfg;$('#c-video-base').value=c.videoBase||'';$('#c-video-key').value=c.videoKey||'';$('#c-video-model').value=c.videoModel||'';$('#c-video-seconds').value=c.videoSeconds||'4'}
 }
 function rRolePrompt(){const e=$('#global-prompt');if(!e)return;e.value=S.globalPrompt||'';$('#save-roleprompt').onclick=()=>{S.globalPrompt=e.value;save();toast('扮演提示词已保存')};const imp=$('#import-global-prompt');if(imp)imp.onclick=()=>importTextFile((t,n)=>{e.value=t;S.globalPrompt=t;save();toast('已导入提示词：'+n)})}
 $('#m-av-edit').onclick=()=>pick(u=>{S.me.avatar=u;const up=S.userProfiles.find(x=>x.id===S.activeUserProfile);if(up)up.avatar=u;save();rSettings()});
+$('#m-face-edit').onclick=()=>{const owner=S.activeUserProfile,i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{if(!i.files[0])return;try{const face=await faceCompress(i.files[0]),u=S.userProfiles.find(x=>x.id===owner);if(!u)return;u.faceLock=face;save();if(S.activeUserProfile===owner)rSettings();toast('用户参照图已保存')}catch(e){toast('图片读取失败')}};i.click()};
+$('#m-face-clear').onclick=()=>{const u=S.userProfiles.find(x=>x.id===S.activeUserProfile);if(u){u.faceLock='';save();rSettings()}};
+$('#save-videoapi').onclick=()=>{const c=S.cfg,base=$('#c-video-base').value.trim().replace(/\/+$/,'');if(base&&!/^https:\/\//i.test(base))return toast('视频接口必须使用 HTTPS');c.videoBase=base;c.videoKey=$('#c-video-key').value.trim();c.videoModel=$('#c-video-model').value.trim();c.videoSeconds=$('#c-video-seconds').value;save();toast('视频 API 设置已保存')};
 $('#test').onclick=async()=>{const o=$('#tres');o.textContent='测试中…';
   try{await ask([{role:'user',content:'hi'}],null,{max_tokens:8});o.textContent='连接成功'}
   catch(e){o.textContent='失败：'+e.message+'（也可能是跨域限制）'}};
@@ -7564,6 +7594,7 @@ function mount(){
  const d=document.createElement('div');d.id='vcui';d.dataset.st='out';
  d.innerHTML=`<button class="vc-info" type="button" id="vc-info" aria-label="缩小为悬浮窗">${SV.info}</button>
 <div class="vc-head"><div class="vc-time" id="vc-time"></div><div class="vc-name" id="vc-name"></div><div class="vc-tag" id="vc-tag"></div></div>
+<div class="mio-vc-stage" id="mio-vc-stage"><div class="mio-vc-peer" id="mio-vc-peer"></div><div class="mio-vc-self" id="mio-vc-self"></div><button type="button" id="mio-vc-upload">＋ 上传照片 / 视频</button><small>AI 模拟视频通话 · 不开启摄像头</small></div>
 <div class="vc-log" id="vc-log"></div>
 <div class="vc-in" id="vc-in"><textarea id="vc-ta" rows="1" placeholder="打字说话…" enterkeyhint="send" autocomplete="off"></textarea><button type="button" id="vc-send" aria-label="让对方回复">${SV.ai}</button></div>
 <div class="vc-grid" id="vc-grid">${B('vc-spk',SV.spk,'免提','')}${B('vc-txt',SV.txt,'字幕','')}${B('vc-mute',SV.mic,'静音','')}${B('vc-redo',SV.redo,'重答','')}${B('vc-end',SV.end,'结束','end')}${B('vc-kb',SV.kb,'键盘','')}</div>
@@ -7584,6 +7615,7 @@ function mount(){
  Q('#vc-mute').onclick=()=>{if(!CALL)return;CALL.mute=!CALL.mute;if(CALL.audio)CALL.audio.muted=CALL.mute;paint()};
  Q('#vc-kb').onclick=()=>{if(!CALL)return;CALL.showIn=!CALL.showIn;paint();if(CALL.showIn)setTimeout(()=>Q('#vc-ta').focus(),30)};
  Q('#vc-send').onclick=send;
+ Q('#mio-vc-upload').onclick=()=>uploadVisual();
  const ta=Q('#vc-ta');
  ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
  ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,96)+'px';sendIcon()});
@@ -7608,11 +7640,13 @@ function paint(){
  const C=CALL;
  if(!C){d.classList.remove('on');f.classList.remove('on');return}
  d.dataset.st=C.state==='live'?'live':(C.dir==='in'?'in':'out');
+ d.classList.toggle('mio-video-call',!!C.video);
  d.classList.toggle('on',!C.mini);
  d.classList.toggle('no-log',!C.showLog);d.classList.toggle('no-in',!C.showIn);
  const nm=nameOf(C.pid);
  Q('#vc-name').textContent=nm;
  Q('#vc-tag').textContent=C.state==='live'?(vOn()?'语音通话 · 同步文字记录':'文字通话 · 未接入语音'):(C.dir==='in'&&C.reason?'「'+C.reason+'」':(C.dir==='in'?'语音通话':'语音通话'));
+ if(C.video){Q('#vc-tag').textContent=C.state==='live'?'视频通话 · AI 画面理解':'视频通话';const p=P(C.pid)||{},last=[...C.lines].reverse().find(l=>l.r==='u'&&l.frames&&l.frames.length);Q('#mio-vc-peer').innerHTML=av({avatar:p.faceLock||p.avatar,name:p.name});Q('#mio-vc-self').innerHTML=last&&mioImageSafe(last.frames[0])?'<img src="'+esc(last.frames[0])+'" alt="最近上传的画面">':av((S.userProfiles||[]).find(u=>u.id===C.owner)||S.me)}
  Q('#vc-spk').classList.toggle('on',!!C.spk);
  Q('#vc-txt').classList.toggle('on',!!C.showLog);
  Q('#vc-mute').classList.toggle('on',!!C.mute);
@@ -7627,7 +7661,7 @@ function paint(){
 function logPaint(){
  const C=CALL,box=Q('#vc-log');if(!box)return;
  if(!C){box.innerHTML='';return}
- box.innerHTML=C.lines.map(l=>`<div class="vc-l ${l.r}">${esc(l.c)}${l.tr?`<div class="vc-tr">${esc(l.tr)}</div>`:''}</div>`).join('')+(C.typing?'<div class="vc-l a typ"><i></i><i></i><i></i></div>':'');
+ box.innerHTML=C.lines.map(l=>`<div class="vc-l ${l.r}">${esc(l.c)}${l.frames&&mioImageSafe(l.frames[0])?'<img class="mio-vc-img" src="'+esc(l.frames[0])+'" alt="上传画面">':''}${l.tr?`<div class="vc-tr">${esc(l.tr)}</div>`:''}</div>`).join('')+(C.typing?'<div class="vc-l a typ"><i></i><i></i><i></i></div>':'');
  box.scrollTop=box.scrollHeight;
  const la=[...C.lines].reverse().find(l=>l.r==='a'),fs=Q('#vc-fsub');if(fs)fs.textContent=la?la.c:'通话中';
 }
@@ -7635,20 +7669,20 @@ function mini(){const C=CALL;if(!C||C.state!=='live')return;try{Q('#vc-ta').blur
 function expand(){const C=CALL;if(!C)return;C.mini=false;paint();logPaint()}
 
 /* ---------- 通话流程 ---------- */
-function newCall(pid,dir){return{pid,dir,state:'ring',lines:[],mini:false,spk:true,mute:false,showLog:true,showIn:true,token:0,busy:false,typing:false,audio:null,t0:0,msg:null,reason:''}}
+function newCall(pid,dir,video=false){return{pid,dir,video,owner:S.activeUserProfile,state:'ring',lines:[],mini:false,spk:true,mute:false,showLog:true,showIn:true,token:0,busy:false,typing:false,audio:null,t0:0,msg:null,reason:''}}
 function addRec(pid,role,content,call){
  const m={role,content,call:Object.assign({lines:[],dur:0},call),t:Date.now()};
  chatOf(pid).push(m);S.last=pid;save();
  if(chatOpen()&&cur===pid)draw();
  return m;
 }
-function start(pid){
+function start(pid,video=false){
  pid=pid||cur;sendIcon();
  if(CALL){if(CALL.pid===pid&&CALL.mini)return expand();return toast(CALL.pid===pid?'正在通话中':'正在和 '+nameOf(CALL.pid)+' 通话')}
  const p=P(pid);if(!p)return;
  if(mioBlocked(p))return toast(mioBlockedNotice(p));
  if(!S.cfg.key)return toast('请先在设置里填写 API Key');
- CALL=newCall(pid,'out');paint();logPaint();ringOn('out');
+ CALL=newCall(pid,'out',video);paint();logPaint();ringOn('out');
  CALL.ringT=setTimeout(connect,1800+rnd(1400));
 }
 function incoming(pid,reason){
@@ -7660,7 +7694,8 @@ function accept(){if(CALL&&CALL.state==='ring'&&CALL.dir==='in')connect()}
 function connect(){
  const C=CALL;if(!C||C.state!=='ring')return;
  ringOff();clearTimeout(C.ringT);C.state='live';C.t0=Date.now();
- C.msg=addRec(C.pid,C.dir==='out'?'user':'assistant','语音通话',{dir:C.dir,voice:vOn(),live:1});
+ if(C.owner!==S.activeUserProfile)return finish();
+ C.msg=addRec(C.pid,C.dir==='out'?'user':'assistant',C.video?'视频通话':'语音通话',{dir:C.dir,voice:vOn(),video:C.video,live:1});
  C.msg.call.lines=C.lines;
  if(chatOpen()&&cur===C.pid)draw();
  paint();logPaint();
@@ -7671,12 +7706,12 @@ function hang(){
  if(C.state==='ring'){
   clearTimeout(C.ringT);
   if(C.dir==='in')addRec(C.pid,'assistant','已拒绝',{dir:'in',declined:1});
-  else addRec(C.pid,'user','已取消',{dir:'out',cancel:1});
+  else addRec(C.pid,'user','已取消',{dir:'out',cancel:1,video:C.video});
   return finish();
  }
  const dur=Math.max(0,Math.round((Date.now()-C.t0)/1000));
- C.msg.call.live=0;C.msg.call.dur=dur;C.msg.content='通话时长 '+fmtD(dur);
- save();finish();
+ C.msg.call.live=0;C.msg.call.dur=dur;C.msg.content=(C.video?'视频通话时长 ':'通话时长 ')+fmtD(dur);
+ save();finish();if(C.video&&C.owner===S.activeUserProfile&&chatOpen()&&cur===C.pid)showRec(C.msg);
 }
 function finish(){
  const C=CALL;if(!C)return;
@@ -7696,6 +7731,21 @@ function send(){
  addLine(C,'u',t);
 }
 function addLine(C,r,c,tr){const l={r,c,t:Date.now()};if(tr)l.tr=tr;C.lines.push(l);save();if(CALL===C)logPaint()}
+function uploadVisual(){
+ const C=CALL;if(!C||!C.video||C.state!=='live'||C.busy||C.uploading||C.owner!==S.activeUserProfile)return toast('请等待本轮通话结束');
+ if(C.lines.filter(l=>l.frames).length>=8)return toast('每次通话最多上传 8 张照片或短视频');
+ const i=document.createElement('input');i.type='file';i.accept='image/*,video/*';
+ i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;C.uploading=true;
+  try{
+   const caption=Q('#vc-ta').value.trim(),video=/^video\//i.test(f.type);let frames,mediaKey='',duration=0;
+   if(video){const x=await mioCallVideoFrames(f);frames=x.frames;duration=x.duration}else frames=[await mioReadVisionFile(f)];
+   if(CALL!==C||C.owner!==S.activeUserProfile)return;
+   if(video){mediaKey='call-video-'+uid()+Date.now().toString(36);await msPut(mediaKey,f)}
+   if(CALL!==C||C.owner!==S.activeUserProfile){if(mediaKey)await msDel(mediaKey);return}
+   C.lines.push({r:'u',c:(video?'[视频画面 '+duration+' 秒]':'[照片]')+(caption?' '+caption:''),frames,mediaKey,t:Date.now()});Q('#vc-ta').value='';save();paint();logPaint();respond();
+  }catch(e){toast('上传失败：'+e.message)}finally{C.uploading=false}
+ };i.click();
+}
 function redo(){
  const C=CALL;if(!C||C.state!=='live')return;
  stopAudio(C);C.token++;C.busy=false;
@@ -7718,16 +7768,18 @@ function cleanReply(raw){
  return t.replace(/^\s*(?:[\u4e00-\u9fa5A-Za-z0-9_·]{1,12})[：:]\s*/,'').replace(/\*\*?/g,'').trim();
 }
 async function respond(){
- const C=CALL;if(!C||C.state!=='live'||C.busy)return;
+ const C=CALL;if(!C||C.state!=='live'||C.busy||C.owner!==S.activeUserProfile)return;
  C.busy=true;const tok=++C.token;C.typing=true;logPaint();
  try{
   const p=P(C.pid),h=chatOf(C.pid).filter(x=>x!==C.msg);
   const msgs=build(p,h);
   msgs.push({role:'system',content:callSys(C)});
+  if(C.video)msgs.push({role:'system',content:'【AI 视频通话】用户可以上传照片或短视频。你只能看到随本次请求附带的静态照片或按时间顺序抽取的视频帧，不能实时查看摄像头、听到上传视频的音轨，也不能声称看到未提供的画面。请自然口语回应实际画面。'});
   const turns=[{role:'user',content:C.dir==='out'?'（电话接通了，你接起电话，请说第一句话。）':'（用户接起了你打去的电话，你是打电话的一方，请先开口。）'}];
   C.lines.slice(-40).forEach(l=>{const role=l.r==='u'?'user':'assistant',last=turns[turns.length-1];if(last.role===role)last.content+='\n'+l.c;else turns.push({role,content:l.c})});
+  if(C.video){const visuals=C.lines.slice(-10).filter(l=>l.r==='u'&&l.frames).flatMap(l=>l.frames.map((image,i)=>({image,content:l.c+' · 画面 '+(i+1)})));if(visuals.length){const last=turns[turns.length-1];if(last.role==='user')last.content=mioVisionContent(last.content,visuals);else turns.push({role:'user',content:mioVisionContent('（结合最近分享的画面继续通话。）',visuals)})}}
   const raw=await ask(msgs.concat(turns),null,{max_tokens:500},chatCfg(C.pid));
-  if(CALL!==C||tok!==C.token)return;
+  if(CALL!==C||tok!==C.token||C.owner!==S.activeUserProfile)return;
   let txt=cleanReply(raw),bye=false;
   if(/\[挂断\]/.test(txt)){bye=true;txt=txt.replace(/\[挂断\]/g,'').trim()}
   const parts=txt.split(/\n+/).map(x=>x.trim()).filter(Boolean).slice(0,5);
@@ -7777,22 +7829,44 @@ function cardInfo(m){
  if(c.declined)return{t:'已拒绝',s:'点击回拨',bad:1};
  if(c.cancel)return{t:'已取消',s:'点击重拨',bad:1};
  const active=c.live&&CALL&&CALL.msg===m;
- return{t:c.dir==='in'?'对方来电':'语音通话',s:active?'通话中…':(c.live?'通话中断 · ':'')+fmtD(durOf(m))+(c.voice?' · 语音':' · 文字')+((c.lines||[]).length?' · 查看记录':'')};
+ return{t:c.video?'视频通话':(c.dir==='in'?'对方来电':'语音通话'),s:active?'通话中…':(c.live?'通话中断 · ':'')+fmtD(durOf(m))+(c.video?' · 画面与字幕':c.voice?' · 语音':' · 文字')+((c.lines||[]).length?' · 查看记录':'')};
 }
 function ctxOf(m){
  const c=m.call||{},me=meName();
  if(c.miss)return'[系统提示：你给'+me+'打了电话，对方没有接听]';
  if(c.declined)return'[系统提示：你给'+me+'打了电话，对方拒接了]';
  if(c.cancel)return'[系统提示：'+me+'给你打了电话，响了几声后自己取消了，你没来得及接]';
- const ls=(c.lines||[]).slice(-40),head='[语音通话记录｜'+(c.dir==='in'?'你打给'+me:me+'打给你')+'｜时长 '+fmtD(durOf(m))+'｜'+(c.voice?'语音通话':'文字通话')+']';
+ const ls=(c.lines||[]).slice(-40),head='['+(c.video?'视频通话记录':'语音通话记录')+'｜'+(c.dir==='in'?'你打给'+me:me+'打给你')+'｜时长 '+fmtD(durOf(m))+'｜'+(c.video?'AI 图片与视频帧识别':c.voice?'语音通话':'文字通话')+']';
  return ls.length?head+'\n'+ls.map(l=>(l.r==='u'?me:'你')+'：'+l.c).join('\n'):head+'（没有说话内容）';
+}
+const callAssetJobs=new WeakSet(),callMediaURLs=new Set();
+function clearRecordMedia(){for(const u of callMediaURLs)URL.revokeObjectURL(u);callMediaURLs.clear()}
+function callMediaHTML(x){if(x.mediaKey&&/^[\w-]+$/.test(x.mediaKey))return '<video class="mio-vc-record-video" data-vc-media="'+esc(x.mediaKey)+'" controls playsinline preload="metadata"></video>';const src=x.src||(x.frames||[])[0];return mioImageSafe(src)?'<img class="mio-vc-record-img" src="'+esc(src)+'" alt="通话画面">':''}
+async function loadRecordMedia(root){for(const el of root.querySelectorAll('[data-vc-media]')){try{const b=await msGet(el.dataset.vcMedia);if(b&&el.isConnected&&root.classList.contains('on')){const u=URL.createObjectURL(b);callMediaURLs.add(u);el.src=u}else if(el.isConnected)el.replaceWith(document.createTextNode('视频文件不在此设备'))}catch(e){if(el.isConnected)el.replaceWith(document.createTextNode('视频读取失败'))}}}
+async function generateCallAsset(m,pid,kind,subject){
+ const c=m.call,p=P(pid),owner=S.activeUserProfile,u=S.userProfiles.find(x=>x.id===owner);if(!c||c.live||!p||callAssetJobs.has(c))return toast('通话未结束或正在生成');
+ const note=prompt(kind==='video'?'描述要生成的短视频（留空根据通话内容）':'描述要生成的照片（留空根据通话内容）','');if(note===null)return;
+ const cfg={...S.cfg},ccfg={...(chatCfg(pid)||S.cfg)},whoText=subject==='both'?'角色和用户同框':subject==='user'?'仅用户':'仅角色',refs=kind==='image'?[...(subject!=='user'&&mioImageSafe(p.faceLock)?[p.faceLock]:[]),...(subject!=='role'&&mioImageSafe(u&&u.faceLock)?[u.faceLock]:[])]:[];
+ if(subject!=='role'&&kind==='image'&&u&&u.faceLock&&!confirm('本次生图会将你的锁脸参照图发送至自己配置的生图服务，确定继续？'))return;
+ if(kind==='video'&&(!cfg.videoBase||!cfg.videoKey||!cfg.videoModel))return toast('请先在设置 → 生图 API 配置视频生成 API');
+ callAssetJobs.add(c);toast(kind==='video'?'正在生成短视频…':'正在生成照片…');
+ try{
+  const scene=(c.lines||[]).slice(-20).map(l=>(l.r==='u'?'用户':'角色')+'：'+l.c).join('\n').slice(-4000),desc='主体：'+whoText+'。角色外貌设定：'+String(p.prompt||'').slice(0,1800)+(subject!=='role'?'。用户设定：'+String(u&&u.bio||'').slice(0,900):'')+'。通话：'+scene+'。用户要求：'+note;
+  let mediaPrompt=note||desc;if(ccfg.key)mediaPrompt=await ask([{role:'system',content:'将以下内容整理成适合'+(kind==='video'?'短视频生成':'图片生成')+'的安全非露骨画面提示词，明确人物、动作、场景、光线及镜头。'+(kind==='image'&&cfg.imageProvider==='novelai'?'只输出英文逗号分隔 Danbooru 标签。':'只输出英文画面描述。')},{role:'user',content:desc}],null,undefined,ccfg);
+  let asset;if(kind==='video'){const b=await mioGenerateVideo(mediaPrompt,cfg),key='call-video-'+uid()+Date.now().toString(36);await msPut(key,b);asset={kind,mediaKey:key}}else{let src=await generateImage(mediaPrompt,{cfg,faceRefs:refs,noFace:!refs.length});if(!mioImageSafe(src))throw Error('图片接口返回格式不支持');if(/^https:\/\//i.test(src)){try{const r=await fetch(src);if(r.ok)src=await mioReadVisionFile(await r.blob())}catch(_){}}asset={kind,src}}
+  (c.assets||(c.assets=[])).push(asset);save();toast(kind==='video'?'视频已保存到通话记录':'照片已保存到通话记录');
+  if(owner===S.activeUserProfile&&cur===pid&&chatOpen())showRec(m);
+ }catch(e){toast('生成失败：'+e.message)}finally{callAssetJobs.delete(c)}
 }
 function showRec(m){
  const c=m.call||{},r=Q('#vcrec'),ls=c.lines||[],info=cardInfo(m),nm=nameOf(cur);
+ const pid=cur;clearRecordMedia();
  const when=new Date(m.t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
- r.innerHTML=`<div class="vc-card"><div class="vc-ch"><b>${esc(info.t)}</b><small>${esc(when)} · ${c.miss||c.declined||c.cancel?'未接通':fmtD(durOf(m))}</small></div><div class="vc-cb">${ls.length?ls.map(l=>`<div class="vc-rl ${l.r==='u'?'me':''}"><b>${esc(l.r==='u'?meName():nm)}</b>${esc(l.c)}${l.tr?`<div class="vc-rtr">${esc(l.tr)}</div>`:''}</div>`).join(''):'<div class="vc-empty">没有文字记录</div>'}</div><div class="vc-cf"><button type="button" data-x>关闭</button><button type="button" class="pri" data-redial>${c.miss||c.declined||c.cancel?'回拨':'再打一次'}</button></div></div>`;
+ r.innerHTML=`<div class="vc-card"><div class="vc-ch"><b>${esc(info.t)}</b><small>${esc(when)} · ${c.miss||c.declined||c.cancel?'未接通':fmtD(durOf(m))}</small></div><div class="vc-cb">${ls.length?ls.map(l=>`<div class="vc-rl ${l.r==='u'?'me':''}"><b>${esc(l.r==='u'?meName():nm)}</b>${esc(l.c)}${l.tr?`<div class="vc-rtr">${esc(l.tr)}</div>`:''}${callMediaHTML(l)}</div>`).join(''):'<div class="vc-empty">没有文字记录</div>'}${(c.assets||[]).map(a=>'<div class="vc-rl">'+(a.kind==='video'?'生成的视频':'生成的照片')+callMediaHTML(a)+'</div>').join('')}</div>${c.video&&!c.live&&!c.cancel&&!c.miss&&!c.declined?'<div class="vc-cf"><button type="button" data-vc-image>生成照片</button><button type="button" data-vc-video>生成视频</button></div>':''}<div class="vc-cf"><button type="button" data-x>关闭</button><button type="button" class="pri" data-redial>${c.miss||c.declined||c.cancel?'回拨':'再打一次'}</button></div></div>`;
  r.classList.add('on');
- r.onclick=e=>{if(e.target===r||e.target.closest('[data-x]'))r.classList.remove('on');else if(e.target.closest('[data-redial]')){r.classList.remove('on');start(cur)}};
+ loadRecordMedia(r);
+ const close=()=>{r.classList.remove('on');clearRecordMedia()};
+ r.onclick=e=>{if(e.target===r||e.target.closest('[data-x]'))close();else if(e.target.closest('[data-redial]')){close();start(pid,!!c.video)}else if(e.target.closest('[data-vc-image]')){close();iosSheet({title:'选择照片主体',items:[{label:'角色',run:()=>generateCallAsset(m,pid,'image','role')},{label:'我',run:()=>generateCallAsset(m,pid,'image','user')},{label:'我与角色同框',run:()=>generateCallAsset(m,pid,'image','both')}]})}else if(e.target.closest('[data-vc-video]')){close();generateCallAsset(m,pid,'video','both')}};
 }
 
 /* 钩子：气泡渲染 / 发给 AI 的上下文 */
@@ -7830,6 +7904,7 @@ window.__callApplyAI=function(pid,data){
  const pm=Q('#pm-call'),tg=Q('#pm-calltog');
  const lab=()=>{if(tg)tg.textContent='对方来电：'+(CC(cur).callOff?'关':'开')};
  if(pm)pm.onclick=()=>{Q('#pm').classList.remove('on');start(cur)};
+ if(pm){const v=document.createElement('button');v.type='button';v.textContent='视频通话';v.onclick=()=>{Q('#pm').classList.remove('on');start(cur,true)};pm.after(v)}
  if(tg)tg.onclick=()=>{const cc=CC(cur);cc.callOff=!cc.callOff;save();lab();toast(cc.callOff?'已关闭对方主动来电':'已允许对方主动来电')};
  const plus=Q('#plus');if(plus)plus.addEventListener('click',lab);
 })();
@@ -8163,7 +8238,7 @@ function msHome(){
  const fvTile=msTile(`<div class="ms-art tile fv">${rpSvg('star',1)}</div>`,`喜爱歌曲 <i class="rs">${rpSvg('star',1)}</i>`,lib.length?lib.length+' 首歌曲':'歌单','data-ms-favs');
  const recTiles=rec.map((t,i)=>msTile(msArt(t,'tile'),esc(t.title),esc(t.artist),`data-ms-play="r:${i}"`)).join('');
  const added=lib.slice(0,12).map((t,i)=>msTile(msArt(t,'tile'),esc(t.title),esc(t.artist),`data-ms-play="l:${i}"`)).join('');
- return`<div class="ms-h">专属精选推荐</div><div class="ms-row ms-hs ms-snap">${cA}${cB}${cC}${cD}</div>`
+ return ((!qqOn()||qqCfg().managed&&MS.qqConnected!==true)?`<div class="ms-e">${MS.qqAutoBusy?'正在准备独立音乐连接…':esc(MS.qqAutoError||'QQ 音乐 · 使用自己的账号扫码登录')}<br><button class="ms-retry" data-ms-qqset>扫码登录 QQ 音乐</button></div>`:'')+`<div class="ms-h">专属精选推荐</div><div class="ms-row ms-hs ms-snap">${cA}${cB}${cC}${cD}</div>`
   +`<div class="ms-h">最近播放${rpSvg('chr')}</div><div class="ms-row ms-hs">${stTile}${fvTile}${recTiles}</div>`
   +(lib.length?`<div class="ms-h">最近添加${rpSvg('chr')}</div><div class="ms-row ms-hs">${added}</div>`:'')
   +(rec.length||lib.length?'':'<p class="ms-note">还没有播放记录。去「新发现」听点新歌，这里会出现为你定制的推荐。</p>');
@@ -8177,7 +8252,11 @@ function msResultsHTML(){
 }
 const msDiscover=()=>`<div class="ms-sbar"><div class="ms-search">${rpSvg('se')}<input id="ms-q" placeholder="搜索歌曲、艺人" value="${esc(MS.q)}" autocomplete="off" enterkeyhint="search"></div><button class="ms-cancel" data-ms-searchcancel>取消</button></div><div id="ms-results">${msResultsHTML()}</div>`;
 const msSkel=()=>`<div class="ms-sk"><div class="l s"></div><div class="l"></div><div class="l m"></div><div class="blk"></div><div class="l h"></div>${Array.from({length:4},()=>'<div class="rw"><i></i><div><div class="l"></div><div class="l m"></div></div></div>').join('')}</div>`;
-const qqCfg=()=>msM().qq||{};
+const QQ_MANAGED_BASE='https://qqmusic-production.up.railway.app';
+const QQ_MANAGED_STORAGE='mio-qqmusic-device-key-v1';
+const qqManagedKey=()=>{try{return localStorage.getItem(QQ_MANAGED_STORAGE)||''}catch(_){return''}};
+// Keep per-browser generated keys out of exported chat/character backups.
+const qqCfg=()=>{const c=msM().qq;if(c&&c.base&&c.key)return c;const key=qqManagedKey();return key?{base:QQ_MANAGED_BASE,key,managed:true}:{}};
 const qqOn=()=>{const c=qqCfg();return !!(c.base&&c.key)};
 const qqBase=()=>String(qqCfg().base||'').replace(/\/+$/,'');
 async function qqApi(path,body){
@@ -8186,10 +8265,36 @@ async function qqApi(path,body){
  try{
   const r=await fetch(qqBase()+'/api/music/'+path,{method:body?'POST':'GET',headers:Object.assign({'X-Access-Key':c.key},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined,signal:ctl.signal});
   let j=null;try{j=await r.json()}catch(e){}
-  if(!r.ok){const d=j&&(j.detail||j.error);throw new Error(r.status===401?(d==='not_logged_in'?'后端还没有登录 QQ 音乐，请扫码登录':'访问密钥不对'):(typeof d==='string'?d:'请求失败 '+r.status))}
+  if(!r.ok){const d=j&&(j.detail||j.error),err=new Error(r.status===401?(d==='not_logged_in'?'后端还没有登录 QQ 音乐，请扫码登录':'访问密钥不对'):(typeof d==='string'?d:'请求失败 '+r.status));err.status=r.status;err.detail=d;throw err}
   return j
  }catch(e){if(e.name==='AbortError')throw new Error('连接超时');if(e instanceof TypeError)throw new Error('无法连接后端，请检查网址');throw e}
  finally{clearTimeout(to)}
+}
+async function qqEnroll(){
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),20000);
+ try{
+  // Check storage before requesting a slot so blocked storage won't waste capacity.
+  localStorage.setItem(QQ_MANAGED_STORAGE+'-test','1');localStorage.removeItem(QQ_MANAGED_STORAGE+'-test');
+  const r=await fetch(QQ_MANAGED_BASE+'/api/music/enroll',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'omit',signal:ctl.signal});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||'音乐服务暂时不可用');
+  if(typeof j.key!=='string'||!/^[A-Za-z0-9_-]{40,64}$/.test(j.key))throw new Error('独立连接凭证无效');
+  localStorage.setItem(QQ_MANAGED_STORAGE,j.key);msM().disc=null;save();return j.key;
+ }finally{clearTimeout(tm)}
+}
+async function msAutoQQ(force=false){
+ if(MS.qqAutoBusy||document.querySelector('.ms-qr'))return;
+ if(!force&&MS.qqAutoAttempted)return;
+ const c=qqCfg();if(c.base&&c.key&&!c.managed)return;
+ MS.qqAutoAttempted=true;MS.qqAutoBusy=true;MS.qqAutoError='';let login=false;
+ try{
+  if(!qqManagedKey())await qqEnroll();
+  let s;
+  try{s=await qqApi('status')}catch(e){if(e.status!==401||e.detail==='not_logged_in')throw e;localStorage.removeItem(QQ_MANAGED_STORAGE);msM().disc=null;save();await qqEnroll();s=await qqApi('status')}
+  MS.qqConnected=!!s.connected;
+  if(s.connected){MS.discErr='';msLoadDisc(true)}else{MS.discErr='';login=true}
+ }catch(e){MS.qqAutoError=e.name==='AbortError'?'音乐连接超时，请重试':e instanceof TypeError?'无法连接音乐后端，请稍后重试':(e.message||'QQ 音乐连接失败');MS.qqConnected=false}
+ finally{MS.qqAutoBusy=false;msRender()}
+ if(login){if($('#v-music').classList.contains('on'))msQQLogin();else MS.qqAutoAttempted=false}
 }
 const msQQ=s=>({id:'qq'+s.mid,mid:s.mid,title:s.title,artist:s.artist,album:s.album||'',art:s.art||'',duration:s.duration||0,src:'qq',mediaMid:s.mediaMid||'',type:s.type||0,vip:!!s.vip});
 async function qqPlaylistAll(id,cap){
@@ -8216,10 +8321,10 @@ async function msLoadDisc(force){
  }catch(e){MS.discErr=e.message||'加载失败'}
  MS.discLoading=0;msRender()
 }
-function msDiscEnsure(){const d=msM().disc;if(!qqOn()||MS.discLoading||MS.discErr)return;if(d&&d.pls&&Date.now()-d.ts<216e5)return;msLoadDisc()}
+function msDiscEnsure(){const d=msM().disc;if(!qqOn()||MS.discLoading||MS.discErr||MS.qqAutoBusy||qqCfg().managed&&MS.qqConnected!==true)return;if(d&&d.pls&&Date.now()-d.ts<216e5)return;msLoadDisc()}
 function msBrowse(){
  const d=msM().disc,chr=rpSvg('chr');
- if(!qqOn())return`<div class="ms-e">连接 QQ 音乐后，这里会显示你的歌单和最近喜欢的歌<br><button class="ms-retry" data-ms-qqset>去连接</button></div>`;
+ if(!qqOn()||qqCfg().managed&&MS.qqConnected!==true)return`<div class="ms-e">${MS.qqAutoBusy?'正在准备独立音乐连接…':esc(MS.qqAutoError||'扫码登录你自己的 QQ 音乐账号，即可同步歌单。')}<br><button class="ms-retry" data-ms-qqset>扫码登录</button></div>`;
  if(!d||!d.pls||!d.pls.length){
   if(MS.discErr)return`<div class="ms-e">${esc(MS.discErr)}<br><button class="ms-retry" data-ms-retry>重试</button> <button class="ms-retry alt" data-ms-qqset>连接设置</button></div>`;
   return msSkel()
@@ -8266,29 +8371,31 @@ const msConfirm=async(title,msg)=>!!(await msDlg(title,msg,[],'清空'));
 
 async function msQQAsk(){
   const c=qqCfg();
-  const r=await msAsk('QQ 音乐后端',[{label:'后端地址（https 开头）',value:c.base||''},{label:'访问密钥',value:c.key||''}]);
+  const r=await msAsk('自定义 QQ 音乐后端',[{label:'后端地址（https 开头）',value:c.base||''},{label:'访问密钥',value:c.managed?'':(c.key||'')}]);
   if(!r)return;
   const base=r[0].trim().replace(/\/+$/,''),key=r[1].trim();
   if(!base||!key)return toast('地址和密钥都要填');
   msM().qq={base,key};msM().disc=null;MS.discErr='';save();msQQTest(true)
 }
 function msQQSetup(){
-  if(!qqOn())return msQQAsk();
+  if(!qqOn()||qqCfg().managed&&MS.qqConnected!==true)return msSheetW([{label:'扫码登录 QQ 音乐',run:()=>msAutoQQ(true)},{label:'自定义后端',run:msQQAsk},{label:'取消'}]);
   msSheetW([
     {label:'测试连接',run:()=>msQQTest()},
     {label:'扫码登录 QQ 音乐',run:msQQLogin},
     {label:'修改后端地址与密钥',run:msQQAsk},
-    {label:'断开连接',danger:1,run:()=>{msM().qq=null;msM().disc=null;MS.discErr='';save();msRender();toast('已断开')}},
+    {label:qqCfg().managed?'退出 QQ 音乐账号':'断开连接',danger:1,run:async()=>{try{if(qqCfg().managed){await qqApi('logout',{});MS.qqConnected=false}else msM().qq=null;msM().disc=null;MS.discErr='';save();msRender();toast('已断开')}catch(e){toast(e.message)}}},
     {label:'取消'}
   ])
 }
 async function msQQTest(load){
  try{const s=await qqApi('status');
+  if(qqCfg().managed)MS.qqConnected=!!s.connected;
   if(!s.connected){toast('后端可用，但还没有登录 QQ 音乐');msQQLogin();return}
   toast('已连接 QQ 音乐');if(load){MS.discErr='';msLoadDisc(true)}
  }catch(e){toast(e.message)}
 }
 async function msQQLogin(){
+ if(document.querySelector('.ms-qr'))return;
  const ov=document.createElement('div');ov.className='ms-qr';
  ov.innerHTML='<div class="box"><b>用手机 QQ 音乐扫码</b><img alt=""><p>正在获取二维码…</p><button type="button">关闭</button></div>';
  document.body.appendChild(ov);let alive=true;const close=()=>{alive=false;ov.remove()};
@@ -8298,7 +8405,7 @@ async function msQQLogin(){
   for(let i=0;i<95&&alive;i++){
    await new Promise(z=>setTimeout(z,2000));if(!alive)return;
    const s=await qqApi('login/status');
-   if(s.state==='connected'){toast('QQ 音乐已连接');close();MS.discErr='';msLoadDisc(true);return}
+   if(s.state==='connected'){if(qqCfg().managed)MS.qqConnected=true;toast('QQ 音乐已连接');close();MS.discErr='';msRender();msLoadDisc(true);return}
    if(s.state==='error'){ov.querySelector('p').textContent='二维码已失效，请关闭后重新获取';return}
   }
  }catch(e){if(alive)ov.querySelector('p').textContent=e.message}
@@ -8380,6 +8487,7 @@ function msRender(){
  if(keepHs)root.querySelectorAll('.ms-hs').forEach((e,i)=>{if(hs[i])e.scrollLeft=hs[i]});
  msProgress();
  if(MS.tab===1&&!srch)msDiscEnsure();
+ if(!MS.qqAutoAttempted&&!MS.qqAutoBusy)msAutoQQ();
 }
 function msProgress(){const d=MSA.duration||0,c=MSA.currentTime||0,s=$('#ms-seek'),a=$('#ms-t1'),b=$('#ms-t2');if(s&&!MS.seeking&&d)s.value=Math.round(c/d*1000);if(a)a.textContent=msFmt(c);if(b)b.textContent=msFmt(d)}
 function msMedia(t){try{if(!('mediaSession' in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album||'',artwork:t.art?[{src:t.art,sizes:'400x400'}]:[]});navigator.mediaSession.setActionHandler('nexttrack',()=>msNext(1));navigator.mediaSession.setActionHandler('previoustrack',()=>msNext(-1))}catch(e){}}
@@ -13824,6 +13932,19 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 <style id="mio-extension-ui">
 .of-scene-art{display:block;width:100%;max-height:480px;object-fit:contain;border-radius:12px;margin:10px 0 2px}
 .mio-chat-image{display:block;max-width:min(220px,50vw);max-height:320px;object-fit:contain;border-radius:12px}
+.mio-vc-stage{display:none}
+#vcui.mio-video-call[data-st=live] .mio-vc-stage{display:grid;position:relative;width:min(88%,360px);height:clamp(100px,23vh,190px);border-radius:18px;overflow:hidden;background:#1e1e20;margin:10px auto 0;flex:none;align-items:center;justify-items:center}
+#vcui.mio-video-call .vc-head{padding-top:calc(3vh + 6px)}
+#vcui.mio-video-call .vc-grid{row-gap:9px;padding:6px 26px 14px}
+#vcui.mio-video-call .vc-b button{width:clamp(48px,14vw,64px)}
+#vcui .mio-vc-peer{display:grid;place-items:center;width:100%;height:100%;overflow:hidden;font-size:32px;color:#fff}
+#vcui .mio-vc-peer img{width:100%;height:100%;object-fit:contain}
+#vcui .mio-vc-self{position:absolute;right:8px;top:8px;width:62px;height:72px;border-radius:10px;overflow:hidden;background:#3b3b40;display:grid;place-items:center;border:1px solid #ffffff33}
+#vcui .mio-vc-self img{width:100%;height:100%;object-fit:cover}
+#vcui #mio-vc-upload{position:absolute;left:8px;bottom:24px;border-radius:13px;background:#222c;color:white;padding:7px 10px;font-size:12px;border:1px solid #ffffff33}
+#vcui .mio-vc-stage small{position:absolute;left:8px;bottom:4px;color:#ddd;font-size:10px}
+.mio-vc-img{display:block;max-width:100%;max-height:140px;object-fit:contain;border-radius:10px;margin-top:5px}
+.mio-vc-record-img,.mio-vc-record-video{display:block;width:100%;max-height:240px;object-fit:contain;margin:6px 0;border-radius:10px;background:var(--p)}
 .mio-read-stamp{font-size:10px;line-height:1.2;color:var(--sub);font-weight:500;white-space:nowrap;align-self:flex-end;margin:0 3px}
 .mio-read-stamp.unread{opacity:.78}
 .mio-search-count{padding:8px 16px;font-size:12px;color:var(--sub)}
