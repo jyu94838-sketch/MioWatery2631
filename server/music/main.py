@@ -7,6 +7,8 @@
   ACCESS_KEY       访问密钥，必填。多个密钥用英文逗号隔开，例如 key1,key2
   ALLOWED_ORIGINS  允许的网页来源，逗号分隔，例如 https://你的名字.github.io。不设置则允许所有来源
   DATA_DIR         登录凭证目录，默认 private-data（里面是登录状态，不要公开）
+  PUBLIC_ENROLLMENT  设为 1 才允许玩家自动获得独立访问密钥；默认关闭
+  PUBLIC_MAX_USERS   自动注册的最大账号数，默认 30（不包括 ACCESS_KEY 管理员）
 
 启动：
   ACCESS_KEY=你的密钥 uvicorn main:app --host 127.0.0.1 --port 8788
@@ -17,6 +19,8 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
+import sqlite3
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -36,6 +40,9 @@ from qqmusic_api.modules.song import SongFileInfo, SongFileType
 DATA = Path(os.environ.get("DATA_DIR", "private-data"))
 DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
 ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+PUBLIC_ENROLLMENT = os.environ.get("PUBLIC_ENROLLMENT", "0") == "1"
+PUBLIC_MAX_USERS = max(1, min(200, int(os.environ.get("PUBLIC_MAX_USERS", "30"))))
+PUBLIC_PENDING_TTL = 24 * 3600
 
 KEYS = []
 for _k in os.environ.get("ACCESS_KEY", "").split(","):
@@ -58,7 +65,7 @@ def khash(key):
 class User:
     """一个访问密钥 = 一个用户 = 一份独立的 QQ 登录态。服务器只存密钥的哈希。"""
 
-    def __init__(self, kh, folder):
+    def __init__(self, kh, folder, public_created=0):
         self.kh = kh
         self.uid = kh[:16]
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -71,16 +78,18 @@ class User:
         self.login_state = "idle"  # idle / starting / waiting / connected / error
         self.login_qr = ""
         self.login_err = ""
+        self.public_created = public_created
+        self.restore_lock = asyncio.Lock()
 
 
 USERS = []
 BY_ID = {}
 
 
-def add_user(kh):
+def add_user(kh, public_created=0):
     if any(u.kh == kh for u in USERS):
         return None
-    u = User(kh, DATA / "users" / kh[:16])
+    u = User(kh, DATA / "users" / kh[:16], public_created)
     USERS.append(u)
     BY_ID[u.uid] = u
     return u
@@ -88,6 +97,22 @@ def add_user(kh):
 
 for _k in KEYS:
     add_user(khash(_k))
+
+PUBLIC_DB = DATA / "public-users.sqlite3"
+# Only hashes are persisted. The raw browser token is returned once.
+def public_db():
+    fd = os.open(PUBLIC_DB, os.O_CREAT | os.O_RDWR, 0o600)
+    os.close(fd)
+    db = sqlite3.connect(PUBLIC_DB, timeout=5)
+    db.execute("CREATE TABLE IF NOT EXISTS public_users (kh TEXT PRIMARY KEY, created INTEGER NOT NULL)")
+    return db
+
+
+with public_db() as _db:
+    for _kh, _created in _db.execute("SELECT kh, created FROM public_users"):
+        if len(_kh) == 64 and all(c in "0123456789abcdef" for c in _kh):
+            add_user(_kh, _created)
+_db.close()
 
 URL_CACHE = {}  # token -> (url, expire_ts)
 
@@ -141,6 +166,8 @@ async def ensure_fresh(u):
 @asynccontextmanager
 async def lifespan(app):
     for u in USERS:
+        if u.public_created:
+            continue  # Restore player sessions on demand; don't block startup on many QQ calls.
         cred = load_cred(u)
         if cred:
             try:
@@ -178,7 +205,7 @@ def throttle(ident, bucket, limit, window):
     HITS[k] = arr
 
 
-def auth(x_access_key: str = Header(default="")):
+async def auth(x_access_key: str = Header(default="")):
     """校验密钥并返回对应的用户；每个请求只会碰到自己那份登录态。"""
     given = khash(x_access_key)
     found = None
@@ -187,8 +214,65 @@ def auth(x_access_key: str = Header(default="")):
             found = u
     if found is None:
         raise HTTPException(401, "bad access key")
+    if found.public_created:
+        throttle("all", "public-api", 360, 60)
+        throttle(found.uid, "public-api-user", 80, 60)
     throttle(found.uid, "api", 240, 60)
+    if found.public_created and found.client is None and found.cred_file.exists():
+        async with found.restore_lock:
+            if found.client is None and (not found.login_task or found.login_task.done()):
+                cred = load_cred(found)
+                if cred:
+                    try:
+                        await open_client(found, cred)
+                        found.login_state = "connected"
+                    except Exception as exc:
+                        print("public session restore failed:", type(exc).__name__)
     return found
+
+
+def prune_pending_public(now, db):
+    """Only reclaim unused QR enrollments; never discard a saved QQ login."""
+    expired = [
+        u for u in USERS
+        if u.public_created and now - u.public_created >= PUBLIC_PENDING_TTL
+        and u.client is None and not u.cred_file.exists()
+        and (u.login_task is None or u.login_task.done())
+    ]
+    for u in expired:
+        db.execute("DELETE FROM public_users WHERE kh = ?", (u.kh,))
+    return expired
+
+
+@app.post("/api/music/enroll")
+async def enroll(request: Request):
+    if not PUBLIC_ENROLLMENT:
+        raise HTTPException(403, "自动连接暂未开放")
+    # CORS alone is not authentication; the global rate and persisted quota
+    # bound anonymous provisioning even if a non-browser forges Origin.
+    origin = request.headers.get("origin", "")
+    if not origin or origin not in ORIGINS or origin == "*":
+        raise HTTPException(403, "请从小手机网站打开音乐")
+    throttle("all", "enroll", 5, 60)
+    now = int(time.time())
+    key = secrets.token_urlsafe(32)
+    kh = khash(key)
+    db = public_db()
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            expired = prune_pending_public(now, db)
+            count = db.execute("SELECT COUNT(*) FROM public_users").fetchone()[0]
+            if count >= PUBLIC_MAX_USERS:
+                raise HTTPException(429, "音乐连接名额已满，请联系站长")
+            db.execute("INSERT INTO public_users (kh, created) VALUES (?, ?)", (kh, now))
+        for u in expired:
+            USERS.remove(u)
+            BY_ID.pop(u.uid, None)
+        add_user(kh, now)
+    finally:
+        db.close()
+    return {"key": key}
 
 
 async def need(u):
@@ -278,11 +362,17 @@ async def login_job(u):
 
 @app.post("/api/music/login/start")
 async def login_start(u: User = Depends(auth)):
+    if u.login_task and not u.login_task.done() and u.login_qr:
+        return {"qr": u.login_qr}
+    if u.public_created:
+        throttle("all", "public-qr", 20, 60)
+        active = sum(bool(x.public_created and x.login_task and not x.login_task.done()) for x in USERS)
+        if active >= 6 and not (u.login_task and not u.login_task.done()):
+            raise HTTPException(429, "同时扫码人数较多，请稍后重试")
     throttle(u.uid, "ls", 5, 600)
-    if u.login_task and not u.login_task.done():
-        u.login_task.cancel()
-    u.login_state, u.login_qr, u.login_err = "starting", "", ""
-    u.login_task = asyncio.create_task(login_job(u))
+    if not u.login_task or u.login_task.done():
+        u.login_state, u.login_qr, u.login_err = "starting", "", ""
+        u.login_task = asyncio.create_task(login_job(u))
     for _ in range(60):
         if u.login_qr or u.login_state == "error":
             break
@@ -455,6 +545,9 @@ def variants(url):
 async def stream(token: str, request: Request):
     data = read_token(token)
     u = BY_ID[data["u"]]  # 播放地址只用签发它的那个用户的登录态去取
+    if u.public_created:
+        throttle("all", "public-stream", 240, 60)
+        throttle(u.uid, "public-stream-user", 40, 60)
     now = time.time()
     hit = URL_CACHE.get(token)
     if hit and hit[1] > now:
