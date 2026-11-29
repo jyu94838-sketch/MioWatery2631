@@ -3343,6 +3343,72 @@ function switchUser(id){
  Object.keys(inc).forEach(pid=>{S.cc[pid]=Object.assign(S.cc[pid]||{wb:[],stk:[],sys:'',css:''},inc[pid])});
  S.activeUserProfile=id;S.chats=S.chatsByUser[id]||(S.chatsByUser[id]={});S.last='';
 }
+// Fictional account identities are independent conversation records, not shared live accounts.
+function mioBlocked(p){return !!(p&&(p.blocked||p.mioBlocksUser))}
+function mioBlockedNotice(p){return p&&p.mioBlocksUser?'对方已拉黑此账号':'已拉黑，请先解除拉黑'}
+function mioUserRoot(u){return u&&(u.mioAliasOf||u.id)}
+function mioContactRoot(p){return p&&(p.mioContactOf||p.id)}
+function mioRoleRoot(p){return p&&(p.mioRoleAliasOf||mioContactRoot(p))}
+function mioAliasContext(p){
+ const lines=[];
+ if(p.mioRoleAliasOf&&!p.mioRoleRevealed)lines.push('【虚构剧情·角色小号】你现在使用的是独立小号，显示名为「'+p.name+'」。你清楚自己的真实身份，但对方起初只认识此小号，不知道你是谁。保持原角色性格，但不要主动说破大号身份、引用此前的私聊经历或假定对方已认出你。只有剧情中已明确揭晓时才承认。');
+ if(p.mioRoleAliasOf&&p.mioRoleRevealed)lines.push('【虚构剧情】角色小号的真实身份已经在剧情中揭晓。对方知道你就是原角色，可以自然承接已经揭晓的事实。');
+ if(p.mioUnknownUser&&!p.mioUserRevealed)lines.push('【虚构剧情·陌生用户】这位用户显示名为「'+S.me.name+'」，在你眼中是一个首次认识的人。不要把角色既有人设里描述的旧恋人、旧好友或任何旧账号身份套到此用户身上；不继承旧账号的昵称、关系、记忆或亲密度。除非当前聊天中有明确的身份揭示，否则按陌生人逐渐建立关系。');
+ if(p.mioUnknownUser&&p.mioUserRevealed){const u=S.userProfiles.find(x=>x.id===S.activeUserProfile),main=u&&S.userProfiles.find(x=>x.id===mioUserRoot(u));lines.push('【虚构剧情】用户小号的身份已在剧情中揭晓'+(main?'，你已知道此人也是「'+main.name+'」':'')+'。仅依据已知剧情，不编造未出现的旧聊天内容。')}
+ return lines.length?'\n\n'+lines.join('\n'):'';
+}
+function mioCopyViewPrefs(from,to){const src=CC(from),dst=CC(to);for(const k of ['css','fontSize','wall','tsMode','avatarMode','readReceipts','apiPreset','trOn','trOut','trTo'])if(src[k]!==undefined)dst[k]=Array.isArray(src[k])?src[k].slice():src[k]}
+function mioMakeContact(source,owner){
+ const existing=S.personas.find(x=>x.boundUser===owner&&mioContactRoot(x)===mioContactRoot(source));
+ if(existing)return existing;
+ const p={id:uid(),name:source.name||'联系人',handle:source.handle||'',bio:source.bio||'',prompt:source.prompt||'',avatar:source.avatar||'',faceLock:source.faceLock||'',greet:'',boundUser:owner,group:source.group||'',blocked:false,mioBlocksUser:false,mioContactOf:mioContactRoot(source),mioUnknownUser:true};
+ if(source.mioRoleAliasOf)p.mioRoleAliasOf=source.mioRoleAliasOf;
+ S.personas.push(p);mioCopyViewPrefs(source.id,p.id);return p;
+}
+function mioSwitchIdentity(u,source){
+ if(busy||mioGroupJobs.size)return toast('请等回复完成再切换账号');
+ const original=S.personas.find(p=>p.boundUser===u.id&&mioContactRoot(p)===mioContactRoot(source));
+ const p=original||mioMakeContact(source,u.id);
+ switchUser(u.id);S.me={name:u.name||'',handle:u.handle||'',bio:u.bio||'',avatar:u.avatar||''};mioOpenIdentity(p);
+}
+function mioOpenIdentity(p){
+ if(busy)return toast('请等回复完成再切换账号');
+ pendingQuote=null;multiSelectMode=false;selectedMsgIndices.clear();$('#ta').value='';cur=p.id;S.last=p.id;save();
+ if(stack[stack.length-1]==='cset'){stack.pop();go('chat',false)}else if(stack[stack.length-1]==='chat')go('chat',false);else go('chat');
+}
+function mioCreateIdentity(kind,source){
+ if(busy||mioGroupJobs.size)return toast('请等回复完成再创建账号');
+ const owner=S.activeUserProfile,user=S.userProfiles.find(u=>u.id===owner);if(!user||!source)return;
+ const old=document.querySelector('.ctc-mask');if(old)old.remove();const mask=document.createElement('div');mask.className='ctc-mask';let avatar='';
+ mask.innerHTML=`<div class="ctc-sheet"><div class="ctc-sh-h"><button type="button" data-alias-x>取消</button><h3>创建${kind==='p'?'角色':'用户'}小号</h3><button type="button" data-alias-save>保存</button></div><div class="ctc-edav"><button class="ctc-av" data-alias-avatar type="button">＋</button><span class="note">选择独立头像</span></div><label>昵称</label><input data-alias-name maxlength="40" placeholder="小号显示名"><label>账号（@）</label><input data-alias-handle maxlength="40" placeholder="独立账号"><label>${kind==='p'?'对外简介':'小号用户人设'}</label><textarea data-alias-bio rows="4" placeholder="选填，不会继承旧账号关系"></textarea><div class="ctc-hint">仅用于本地虚构角色剧情。新账号不继承原聊天、拉黑状态及记忆；对面起初不知身份。</div></div>`;
+ const q=s=>mask.querySelector(s);q('[data-alias-x]').onclick=()=>mask.remove();mask.onclick=e=>{if(e.target===mask)mask.remove()};
+ q('[data-alias-avatar]').onclick=()=>pick(src=>{avatar=src;q('[data-alias-avatar]').innerHTML=av({avatar})});
+ q('[data-alias-save]').onclick=()=>{
+  if(owner!==S.activeUserProfile||P(source.id)!==source||busy||mioGroupJobs.size)return toast('当前聊天已切换');
+  const name=q('[data-alias-name]').value.trim(),handle=q('[data-alias-handle]').value.trim(),bio=q('[data-alias-bio]').value.trim();if(!name)return toast('请输入独立昵称');
+  if(kind==='p'){const p={id:uid(),name,handle,bio,avatar,prompt:source.prompt||'',greet:'',boundUser:owner,blocked:false,mioBlocksUser:false,mioRoleAliasOf:mioRoleRoot(source)};S.personas.push(p);mioCopyViewPrefs(source.id,p.id);mask.remove();mioOpenIdentity(p)}
+  else{const u={id:uid(),name,handle,bio,avatar,background:'',mioAliasOf:mioUserRoot(user)};S.userProfiles.push(u);mask.remove();mioSwitchIdentity(u,source)}
+ };
+ document.body.appendChild(mask);
+}
+function mioAliasManager(p){
+ if(!p)return;const user=S.userProfiles.find(u=>u.id===S.activeUserProfile);if(!user)return;const relatedUsers=S.userProfiles.filter(u=>mioUserRoot(u)===mioUserRoot(user)),relatedRoles=S.personas.filter(x=>x.boundUser===S.activeUserProfile&&mioRoleRoot(x)===mioRoleRoot(p));
+ iosSheet({title:'大小号管理（剧情账号）',items:[{label:'创建角色小号',run:()=>mioCreateIdentity('p',p)},{label:'让 AI 角色创建小号',run:()=>mioCreateRoleAI(p)},{label:'创建我的小号',run:()=>mioCreateIdentity('u',p)},...relatedRoles.filter(x=>x.id!==p.id).map(x=>({label:'切换角色：'+x.name+(x.mioRoleAliasOf?'（小号）':'（大号）'),av:av(x),run:()=>mioOpenIdentity(x)})),...relatedUsers.filter(x=>x.id!==user.id).map(x=>({label:'切换用户：'+x.name+(x.mioAliasOf?'（小号）':'（大号）'),av:av(x),run:()=>mioSwitchIdentity(x,p)})),...(p.mioRoleAliasOf?[{label:p.mioRoleRevealed?'角色身份：恢复未揭晓':'剧情中揭晓角色身份',run:()=>{p.mioRoleRevealed=!p.mioRoleRevealed;save();toast('已更新身份设定')}}]:[]),...(p.mioUnknownUser?[{label:p.mioUserRevealed?'用户身份：恢复未揭晓':'剧情中揭晓用户身份',run:()=>{p.mioUserRevealed=!p.mioUserRevealed;save();toast('已更新身份设定')}}]:[])]});
+}
+let mioAliasBusy=false;
+async function mioCreateRoleAI(source){
+ if(mioAliasBusy||busy||mioGroupJobs.size)return toast('请等回复完成');const owner=S.activeUserProfile,cfg=chatCfg(source.id)||S.cfg;if(!cfg.key)return toast('请先配置聊天 API');
+ if(!confirm('让 AI 在本地虚构剧情中自行创建一个小号，并发送第一条消息？原账号及拉黑状态不变。'))return;
+ mioAliasBusy=true;toast('角色正在创建剧情小号…');
+ try{
+  const raw=await ask([{role:'system',content:'你正在参与用户主动开启的虚构角色聊天剧情。根据角色性格为其设计一个独立的剧情小号。保持虚构、不要使用真实第三方个人信息。只输出 JSON：{"name":"小号昵称","handle":"小号账号","bio":"对外简介","greet":"自然的第一句话"}。昵称不要包含真实姓名，不要直接揭晓身份。'},{role:'user',content:'角色设定：'+String(source.prompt||'').slice(0,5000)+'\n角色显示名：'+source.name}],null,undefined,cfg);
+  const d=parseAI(raw);if(owner!==S.activeUserProfile||P(source.id)!==source||busy||mioGroupJobs.size)return toast('当前账号已切换，请重新尝试');if(!d||typeof d.name!=='string'||!d.name.trim())throw Error('模型没有返回小号昵称');
+  const p={id:uid(),name:d.name.trim().slice(0,40),handle:String(d.handle||'').slice(0,40),bio:String(d.bio||'').slice(0,300),avatar:'',prompt:source.prompt||'',greet:'',boundUser:owner,blocked:false,mioBlocksUser:false,mioRoleAliasOf:mioRoleRoot(source)};
+  S.personas.push(p);mioCopyViewPrefs(source.id,p.id);const greet=String(d.greet||'').trim().slice(0,500);if(greet)S.chats[p.id]=[{role:'assistant',content:greet,t:Date.now()}];mioOpenIdentity(p);toast('角色小号已创建');
+ }catch(e){toast('创建小号失败：'+e.message)}finally{mioAliasBusy=false}
+}
+function mioStampReads(msgs,isMe){let next=0,changed=false;for(let i=msgs.length-1;i>=0;i--){const m=msgs[i];if(!m||m.narr)continue;if(!isMe(m)){next=m.t||Date.now();continue}if(next&&!m.readAt){m.readAt=next;changed=true}}return changed}
+function mioReceipt(m){return m.readAt?'已读':'未读'}
 function xsjStamp(){const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())}
 function xsjDl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
 function xsjChatExport(pid,fmt){
@@ -3801,7 +3867,7 @@ function build(p,h,split,opt){
   if(wbB.length||wbA.length)tail+='\n\n【世界书】\n'+[...wbB,...wbA].join('\n\n');
   const rc=dailyRecall(cc);if(rc)tail+='\n\n'+rc;
   if(h&&h.length)tail+='\n\n'+TIME_RULE(h);
-  tail=tail.trim();
+  tail=(tail+mioAliasContext(p)).trim();
   const o=[],hs=h.slice(-((+cc.ctxN)||(chatPre(p.id)&&+chatPre(p.id).hist)||+S.cfg.hist||30)).filter(m=>!banBad(m));hs.forEach((m,k)=>{const pm=hs[k-1],mk=!m.t?'':(!pm||!pm.t)?'['+tsAI(m.t)+']\n':(m.t-pm.t>=TS_GAP?tsMark(m.t,pm.t)+'\n':'');const l=o[o.length-1];if(l&&l.role===m.role){const tx=mk+qc(m);if(!m.image&&!Array.isArray(l.content))l.content+='\n'+tx;else{const ps=Array.isArray(l.content)?l.content.slice():[{type:'text',text:String(l.content||'')}];if(m.image)ps.push({type:'text',text:'\n'+(tx||'用户发送了一张图片，请结合图片内容回复。')},{type:'image_url',image_url:{url:m.image}});else ps.push({type:'text',text:'\n'+tx});l.content=ps}}else o.push({role:m.role,content:m.image?[{type:'text',text:mk+(qc(m)||'用户发送了一张图片，请结合图片内容回复。')},{type:'image_url',image_url:{url:m.image}}]:qc(m)})});
   const out=[{role:'system',content:sys},...o];
   if(split){if(tail)out.push({role:'system',content:tail});return out}
@@ -6223,6 +6289,8 @@ function bub(m,i,first,last){
   if(m.narr){r.className='narr-row';if(i>=0){r.dataset.i=i;r.onclick=()=>{if(multiSelectMode)return;showMsgMenu([[{label:'复制消息',icon:'copy',run:()=>{const x=String(m.content||'').trim();if(!x)return toast('没有可复制的文字');ofCopy(x)}},{label:'编辑消息',icon:'edit',run:()=>modal(m.content||'',v=>{m.content=v;save();draw()})}],[{label:'删除消息',icon:'trash',danger:1,run:()=>{if(confirm('确定删除这条旁白吗？')){S.chats[cur].splice(i,1);save();draw()}}}]])}}r.textContent=m.content;$('#msgs').appendChild(r);return r;}
   r.className='r '+(me?'me':'ai')+(first?' first':'');if(i>=0)r.dataset.i=i;
   r.innerHTML=`<div class="av" ${!me&&i>=0?'data-thought-i="'+i+'" title="查看角色内心想法"':''}>${av(u)}</div><div class="col">${first&&!me?`<div class="nm">${esc((CC(cur).roleNote||'').trim()||u.name)}</div>`:''}${quoteHTML(m,me)}<div class="bw"><div class="m"></div>${last&&m.t&&CC(cur).tsMode!=='wx'?`<span class="tm">${hm(m.t)}</span>`:''}</div></div>`;
+  if(CC(cur).avatarMode==='all')r.querySelector('.av').style.setProperty('visibility','visible','important');
+  if(me&&i>=0&&CC(cur).readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);r.querySelector('.col').appendChild(receipt)}
   if(!me&&m.reasoning&&S.cfg.showRsn!==false){const w=document.createElement('div');w.className='rsn';w.innerHTML='<button type="button" class="rsn-h">思维链<i>›</i></button><div class="rsn-b">'+esc(m.reasoning)+'</div>';w.querySelector('.rsn-h').onclick=ev=>{ev.stopPropagation();w.classList.toggle('on')};const bw=r.querySelector('.bw');bw.parentNode.insertBefore(w,bw)}
   const el=r.querySelector('.m'),sk=m.stk&&S.stickers.find(x=>x.id===m.stk);
   if(m.fcard){el.classList.add('fc-msg');el.innerHTML=fmCardHTML(m.fcard)}else if(m.xj){el.classList.add('fc-msg');el.innerHTML=xjCardHTML(m.xj)}else if(m.yt&&window.ytMsgHTML){el.classList.add('msc-msg');r.classList.add('msc-row');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0','clip-path:none','filter:none','overflow:visible'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=window.ytMsgHTML(m.yt);el.addEventListener('click',ev=>{if(multiSelectMode)return;ev.preventDefault();ev.stopPropagation();window.ytOpen(m.yt)})}else if(m.music){el.classList.add('msc-msg');r.classList.add('msc-row');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0','clip-path:none','filter:none','overflow:visible'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=musicMsgHTML(m.music);el.addEventListener('click',ev=>{if(multiSelectMode)return;ev.preventDefault();ev.stopPropagation();musicMsgOpen(m.music)})}else if(m.life){el.classList.add('lf-msg');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=lifeCardHTML(m)}else if(m.kin){el.classList.add('kn-msg');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=kinMsgHTML(m)}else if(m.transfer){el.classList.add('tf-msg');el.innerHTML=trfCardHTML(m)}else if(m.image){el.classList.add('image-msg');el.innerHTML=`${m.content?`<div>${esc(m.content)}</div>`:''}<img src="${m.image}" alt="聊天图片" style="display:block;max-width:min(240px,62vw);max-height:320px;object-fit:contain;border-radius:12px;margin-top:${m.content?'6px':'0'}">`}else if(sk){el.classList.add('stk');el.innerHTML=`<img src="${sk.src}" alt="">`}else if(m.audio){el.classList.add('voice-msg');el.innerHTML=`<button type="button" class="voice-play" data-play-audio="${i}" aria-label="展开或收起语音文字"><span class="voice-arrow" aria-hidden="true"></span><span class="voice-wave" aria-hidden="true">${'<i></i>'.repeat(9)}</span></button><span class="voice-transcript">${esc(m.content||'语音消息')}</span>`;el.addEventListener('click',ev=>{if(multiSelectMode)return;if(msgLongPressed){msgLongPressed=false;ev.preventDefault();ev.stopPropagation();return}ev.preventDefault();ev.stopPropagation();el.classList.toggle('show-text')})}else {const _lp=lkParts(m.content);if(_lp)lkRender(el,_lp);else el.textContent=m.content}if(CC(cur).trOn&&m.trOpen&&m.role==='assistant'&&!m.image&&!m.audio&&!sk)r.querySelector('.col').insertAdjacentHTML('beforeend',trBoxHTML(m));$('#msgs').appendChild(r);$('#msgs').scrollTop=1e9;return el;
@@ -6237,6 +6305,8 @@ function draw(){
   applyChatFont();applyChatWall();renderQBar();{const pn=$('#pm-narr');if(pn)pn.style.display=CC(cur).narrOn?'':'none'}
   const p=P(cur),h=S.chats[cur]=S.chats[cur]||[];
   if(!h.length&&p.greet){h.push({role:'assistant',content:p.greet,t:Date.now()});save()}
+  if(mioStampReads(h,m=>m.role==='user'))save();
+  const blocked=mioBlocked(p);$('#ta').placeholder=blocked?mioBlockedNotice(p):'输入一条信息';
   $('#ctitle').textContent=busy?'对方正在输入...':((CC(cur).roleNote||'').trim()||p.name);const roleNote=$('#chat-role-note');if(roleNote)roleNote.textContent='';$('#ucss').textContent=(S.themes.find(t=>t.id===CC(cur).css)||{}).css||'';sIcon();srch(0);
   const box=$('#msgs');const _keepTop=box.scrollTop;box.innerHTML='';
   if(multiSelectMode){const bar=document.createElement('div');bar.className='msg-selectbar';bar.innerHTML=`<span>已选 ${selectedMsgIndices.size} 条</span><button type="button" data-ms-all>全选</button><button type="button" data-ms-forward>转发</button><button type="button" data-ms-fav>收藏</button><button type="button" class="danger" data-ms-delete>删除</button><button type="button" data-ms-cancel>取消</button>`;box.appendChild(bar);}
@@ -6304,7 +6374,7 @@ function chatRedoDlg(i){
   setTimeout(()=>{const t=ov.querySelector('#of-rd-p');if(t)t.focus()},30);
 }
 function chatRedo(i,note){
-  if(busy)return;
+  if(busy)return;if(mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));
   const h=S.chats[cur];if(!h||!h[i])return;
   if(!h.slice(0,i).some(m=>m.role==='user'))return toast('前面没有可供重回的用户消息');
   let k=i;while(k>0&&h[k-1].role==='assistant')k--;
@@ -6418,7 +6488,7 @@ const voiceByText=async()=>{ $('#pm').classList.remove('on');const text=await as
 $('#pm-narr').onclick=async()=>{$('#pm').classList.remove('on');const text=await askText('发送旁白','写下你的动作、神态、心理或环境，会以旁白形式显示在聊天里');if(text===null||!text.trim())return;S.chats[cur].push({role:'user',content:text.trim(),narr:1,t:Date.now()});save();draw()};
 $('#clear').onclick=()=>{if(confirm('清空这段对话？')){S.chats[cur]=[];save();draw()}};
 $('#redo').onclick=()=>{
-  if(busy)return;if(P(cur).blocked)return toast('已拉黑，请先解除拉黑');if(!S.cfg.key)return toast('请先在设置里填写 API Key');const h=S.chats[cur];
+  if(busy)return;if(mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));if(!S.cfg.key)return toast('请先在设置里填写 API Key');const h=S.chats[cur];
   $('#pm').classList.remove('on');
   if(h.length&&h[h.length-1].role==='assistant'){
     if(!h.slice(0,-1).some(m=>m.role==='user'))return toast('没有可以重新回复的消息');
@@ -6431,17 +6501,17 @@ $('#ta').addEventListener('input',e=>{e.target.style.height='auto';e.target.styl
 $('#ta').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
 $('#send').onclick=()=>$('#ta').value.trim()?send():reply();
 $('#pm-image').onclick=()=>$('#chat-image-file').click();
-$('#chat-image-file').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||busy||!P(cur)||P(cur).blocked)return;const id=cur,owner=S.activeUserProfile,caption=$('#ta').value.trim();try{const data=await mioReadVisionFile(f);if(id!==cur||owner!==S.activeUserProfile||stack[stack.length-1]!=='chat'||busy)return toast('聊天已切换，请重新选择图片');S.chats[id]=S.chats[id]||[];S.chats[id].push({role:'user',content:caption,image:data,t:Date.now(),...takeQuote()});$('#ta').value='';save();draw();toast('图片已发送，点击 AI 回复即可识图');}catch(err){toast(err.message)}};
+$('#chat-image-file').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||busy||!P(cur))return;if(mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));const id=cur,owner=S.activeUserProfile,caption=$('#ta').value.trim();try{const data=await mioReadVisionFile(f);if(id!==cur||owner!==S.activeUserProfile||stack[stack.length-1]!=='chat'||busy||mioBlocked(P(cur)))return toast('聊天已切换或已拉黑，请重新选择图片');S.chats[id]=S.chats[id]||[];S.chats[id].push({role:'user',content:caption,image:data,t:Date.now(),...takeQuote()});$('#ta').value='';save();draw();toast('图片已发送，点击 AI 回复即可识图');}catch(err){toast(err.message)}};
 function send(){
   const ta=$('#ta'),t=ta.value.trim();if(!t||busy)return;
-  if(P(cur).blocked)return toast('已拉黑，请先解除拉黑');
+  if(mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));
   ta.value='';ta.style.height='auto';S.chats[cur].push({role:'user',content:t,t:Date.now(),...takeQuote()});S.last=cur;save();draw();ta.focus();
 }
-function sendStk(id){const s=S.stickers.find(x=>x.id===id);if(!s||busy)return;if(P(cur).blocked)return toast('已拉黑，请先解除拉黑');
+function sendStk(id){const s=S.stickers.find(x=>x.id===id);if(!s||busy)return;if(mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));
   S.chats[cur].push({role:'user',content:'[表情包：'+s.name+']',stk:id,t:Date.now(),...takeQuote()});S.last=cur;save();draw()}
 function reply(){
   if(busy)return;const h=S.chats[cur];
-  if(P(cur).blocked)return toast('已拉黑，请先解除拉黑');
+  if(mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));
   if(!h.length)return toast('先发点什么吧');
   if(!S.cfg.key)return toast('请先在设置里填写 API Key');gen();
 }
@@ -6548,6 +6618,7 @@ function narrPrompt(arr){
 const NARR_PROMPT='【线上旁白已开启】messages 数组里，除普通聊天消息外，可以穿插旁白条目，写成对象 {"narr":"旁白内容"}：用第三人称描写你的动作、神态、语气、心理或周围环境，每条都必须写出主语：用你的名字或「他/她」，提到用户时用用户的名字，不要省略主语，不要写成没有主语的碎句（例如：他低头笑了一下，指尖在屏幕上停了很久），每条 10-40 字，不要加括号，不要写成台词。旁白一律使用简体中文书写，不受「输出语言」设置影响，也不需要翻译。旁白要自然穿插，通常 1-2 条，不要每次都出现。用户发来的以 [旁白] 开头的内容是用户的动作或神态描写，请当作剧情自然地回应。';
 const trMsgPrompt=lang=>'【随消息附带译文】翻译已开启：messages 里的每条聊天消息都必须写成对象 {"text":"消息原文","tr":"译成「'+lang+'」的译文"}，不要再写成普通字符串；需要引用时可再加 quote 字段。译文要保留语气和表情符号；如果原文本身已经是「'+lang+'」，tr 原样重复原文。tr 只是给用户点开查看的译文，不要在 text 里夹带翻译或括号注释。旁白条目 {"narr":"…"} 不需要 tr。';
 async function gen(){
+  if(!P(cur)||mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));
   const redoNote=window.__redoNote||'';window.__redoNote='';
   const p=P(cur),h=S.chats[cur],gid=cur;setBusy(1);const el=bub({role:'assistant',content:'···'},-1,1,0);THK={cid:gid,el};
   try{
@@ -6585,10 +6656,12 @@ function stkListAI(){const g=CC(cur).stkGroups||[];return g.length?S.stickers.fi
 
 /* chat search */
 function srch(on){$('#sbar').style.display=on?'flex':'none';$('#sres').style.display=on?'block':'none';$('#msgs').style.display=on?'none':'flex';
-  if(on){$('#sq').value='';$('#sres').innerHTML='';$('#sq').focus()}}
-$('#sq').oninput=e=>{const q=e.target.value.trim().toLowerCase(),h=S.chats[cur]||[];
-  $('#sres').innerHTML=q?h.map((m,i)=>({m,i})).filter(x=>x.m.content.toLowerCase().includes(q)).map(x=>`<div class="row sr" data-si="${x.i}"><div><p>${esc(x.m.role==='user'?S.me.name:P(cur).name)}</p><small>${esc(x.m.content)}</small></div><span class="tm">${x.m.t?ago(x.m.t):''}</span></div>`).join('')||'<div class="empty">没有找到相关消息</div>':''};
-function jump(i){srch(0);const el=$('#msgs [data-i="'+i+'"]');if(!el)return;el.scrollIntoView({block:'center'});el.classList.remove('msg-flash');void el.offsetWidth;el.classList.add('msg-flash');setTimeout(()=>el.classList.remove('msg-flash'),1600)}
+  if(on){$('#sq').value='';$('#sq').placeholder='关键词 / 日期 / 消息类型';$('#sres').innerHTML='<div class="empty">输入关键词、日期或消息类型查找</div>';$('#sq').focus()}}
+function mioSearchText(m){const d=m.t?new Date(m.t):null,t=d&&Number.isFinite(d.getTime())?d:null;return [quoteText(m),m.content,m.tr,m.translation,m.quote&&m.quote.text,t&&t.toLocaleDateString('zh-CN'),t&&t.toLocaleTimeString('zh-CN'),t&&t.toISOString().slice(0,10)].filter(Boolean).join(' ')}
+function mioFindMessages(h,q){const words=q.trim().toLowerCase().split(/\s+/).filter(Boolean);return words.length?h.map((m,i)=>({m,i})).filter(x=>x.m&&!x.m.recalled&&words.every(w=>mioSearchText(x.m).toLowerCase().includes(w))).reverse():[]}
+$('#sq').oninput=e=>{const q=e.target.value.trim(),h=S.chats[cur]||[],found=mioFindMessages(h,q);
+  $('#sres').innerHTML=q?(found.length?'<div class="mio-search-count">'+found.length+' 条相关消息</div>'+found.map(x=>`<div class="row sr" data-si="${x.i}"><div><p>${esc(x.m.role==='user'?S.me.name:P(cur).name)}</p><small>${esc(quoteText(x.m)||'消息')}</small></div><span class="tm">${x.m.t?new Date(x.m.t).toLocaleDateString('zh-CN'):''}</span></div>`).join(''):'<div class="empty">没有找到相关消息</div>'):'<div class="empty">输入关键词、日期或消息类型查找</div>'};
+function jump(i){srch(0);const h=S.chats[cur]||[];if(!h[i])return toast('消息已不存在');window.__showN=window.__showN||{};if(h.length-i>(window.__showN[cur]||150)){window.__showN[cur]=h.length-i+30;draw()}const el=$('#msgs [data-i="'+i+'"]');if(!el)return;el.scrollIntoView({block:'center'});el.classList.remove('msg-flash');void el.offsetWidth;el.classList.add('msg-flash');setTimeout(()=>el.classList.remove('msg-flash'),1600)}
 
 /* chat settings */
 let csetPage='main';
@@ -6733,15 +6806,19 @@ function rCset(){
   <div class="is-h">心声样式</div>
   <div class="is-g"><div class="is-c"><span class="is-i" style="background:#5856d6">${rpSvg('mm')}</span><span class="is-t"><b>当前心声</b></span><select id="cs-vc" class="is-sel"><option value="">默认（iPod）</option>${vcPresets().map(x=>`<option value="${esc(x.id)}"${cc.vcPreset===x.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select></div></div>
   <div class="is-f">点角色头像看到的心声样式，只对这个聊天生效。预设在 设置 → Inner Voice 里创建和编辑。</div>
+  <div class="is-h">聊天显示</div>
+  <div class="is-g"><div class="is-c"><span class="is-t"><b>气泡头像</b><small>仅影响这段聊天</small></span><select id="cs-avatar-mode" class="is-sel"><option value="first" ${cc.avatarMode!=='all'?'selected':''}>仅连续消息首条</option><option value="all" ${cc.avatarMode==='all'?'selected':''}>每条消息</option></select></div><div class="is-c"><span class="is-t"><b>显示已读 / 未读</b><small>角色回复后标记为已读</small></span><span class="is-sw"><input type="checkbox" id="cs-receipts" ${cc.readReceipts!==false?'checked':''}><i></i></span></div></div>
   <div class="is-h">聊天头像</div>
   <div class="is-g"><div class="is-c is-tap" id="cs-av-char"><div class="av">${av(chatAvU(p,false))}</div><span class="is-t"><b>角色头像</b><small>仅此聊天，不影响联系人页</small></span></div><div class="is-c is-tap" id="cs-av-me"><div class="av">${av(chatAvU(S.me,true))}</div><span class="is-t"><b>我的头像</b><small>从相册或头像库选择</small></span></div></div>
   <div class="is-h">聊天记录</div>
   <div class="is-g"><div class="is-c is-tap" id="cs-chat-exp"><span class="is-t"><b>导出此聊天记录</b><small>HTML 或 JSON</small></span></div><div class="is-c is-tap" id="cs-chat-imp"><span class="is-t"><b>导入聊天记录</b><small>支持 HTML / JSON</small></span></div></div>
   <div class="is-h">调试</div>
   <div class="is-g"><div class="is-c is-tap" id="cs-lastp"><span class="is-t"><b>查看发给 AI 的内容</b><small>最近一次回复实际发送的提示词，可搜索</small></span><span class="is-chev">${rpSvg('chr')}</span></div></div>
+  <div class="is-h">大小号管理</div><div class="is-g"><div class="is-c is-tap" id="cs-alias"><span class="is-t"><b>创建或切换大小号</b><small>独立身份与聊天记录 · 本地剧情模拟</small></span><span class="is-chev">${rpSvg('chr')}</span></div></div>
   <div class="is-h">隐私</div>
   <div class="is-g"><div class="is-c"><span class="is-i" style="background:#8e8e93">${rpSvg('no')}</span><span class="is-t"><b>拉黑此联系人</b></span><span class="is-sw"><input type="checkbox" id="cs-bl" ${p.blocked?'checked':''}><i></i></span></div></div>
-  <div class="is-f">拉黑后不能发消息或请求回复，可在「联系人」里解除。</div>
+  <div class="is-g"><div class="is-c"><span class="is-t"><b>模拟角色拉黑我</b><small>此账号无法继续发消息</small></span><span class="is-sw"><input type="checkbox" id="cs-role-bl" ${p.mioBlocksUser?'checked':''}><i></i></span></div></div>
+  <div class="is-f">拉黑只影响此本地剧情账号，其他账号独立；可在这里解除模拟拉黑。</div>
 </div>`;
   $('#open-chat-memory').onclick=()=>{csetPage='memory';rChatMemory()};
   $('#cs-role-note').onchange=()=>draw();
@@ -6756,6 +6833,11 @@ function rCset(){
   $('#cs-css').onchange=e=>{cc.css=e.target.value;save()};
   $('#cs-vc').onchange=e=>{cc.vcPreset=e.target.value;save()};
   $('#cs-bl').onchange=e=>{p.blocked=e.target.checked;save()};
+  $('#cs-role-bl').onchange=e=>{p.mioBlocksUser=e.target.checked;save()};
+  $('#cs-avatar-mode').onchange=e=>{cc.avatarMode=e.target.value;save()};
+  $('#cs-receipts').onchange=e=>{cc.readReceipts=e.target.checked;save()};
+  $('#cs-alias').onclick=()=>mioAliasManager(p);
+  {const a=document.createElement('div');a.className='is-c is-tap';a.innerHTML='<span class="is-t"><b>查找聊天记录</b><small>关键词、日期、图片、语音等</small></span><span class="is-chev">›</span>';a.onclick=()=>{stack.pop();go('chat',false);srch(1)};$('#cs-chat-exp').parentElement.prepend(a)}
   $('#cs-chat-exp').onclick=()=>iosSheet({title:'导出聊天记录',items:[{label:'导出为 HTML（可阅读，也能再导入）',run:()=>xsjChatExport(cur,'html')},{label:'导出为 JSON',run:()=>xsjChatExport(cur,'json')}]});
   $('#cs-chat-imp').onclick=()=>xsjChatImport(cur);
   $('#cs-av-char').onclick=()=>avChatPick(false);$('#cs-av-me').onclick=()=>avChatPick(true);
@@ -7428,7 +7510,7 @@ async function proSend(id){
 function proTick(){
   if(!S.cfg.key||busy||PRO.busy.size)return;const now=Date.now(),hr=new Date().getHours();
   for(const p of S.personas||[]){
-    const cc=CC(p.id);if(!cc.proOn||p.blocked)continue;const h=S.chats[p.id];if(!h||!h.length)continue;
+    const cc=CC(p.id);if(!cc.proOn||mioBlocked(p))continue;const h=S.chats[p.id];if(!h||!h.length)continue;
     const iv=(+cc.proMin||60)*60000;if(now-(h[h.length-1].t||0)<iv||now-(cc.proLast||0)<iv)continue;
     if(cc.proQuiet!==false&&(hr>=23||hr<8))continue;
     const seen=new Set();for(let i=h.length-1;i>=0&&h[i].role==='assistant';i--){if(h[i].pro)seen.add(h[i].pro)}if(seen.size>=2)continue;
@@ -7564,13 +7646,13 @@ function start(pid){
  pid=pid||cur;sendIcon();
  if(CALL){if(CALL.pid===pid&&CALL.mini)return expand();return toast(CALL.pid===pid?'正在通话中':'正在和 '+nameOf(CALL.pid)+' 通话')}
  const p=P(pid);if(!p)return;
- if(p.blocked)return toast('已拉黑，请先解除拉黑');
+ if(mioBlocked(p))return toast(mioBlockedNotice(p));
  if(!S.cfg.key)return toast('请先在设置里填写 API Key');
  CALL=newCall(pid,'out');paint();logPaint();ringOn('out');
  CALL.ringT=setTimeout(connect,1800+rnd(1400));
 }
 function incoming(pid,reason){
- if(CALL||!P(pid)||P(pid).blocked||!S.cfg.key)return;
+ if(CALL||!P(pid)||mioBlocked(P(pid))||!S.cfg.key)return;
  CALL=newCall(pid,'in');CALL.reason=reason||'';paint();logPaint();ringOn('in');
  CALL.ringT=setTimeout(()=>{if(CALL&&CALL.state==='ring'&&CALL.dir==='in'){const C=CALL;addRec(C.pid,'assistant','未接来电',{dir:'in',miss:1});finish()}},30000);
 }
@@ -8968,7 +9050,7 @@ function trfTap(m){
 }
 document.addEventListener('click',e=>{const c=e.target.closest('.tf-card');if(!c)return;e.stopPropagation();e.preventDefault();const row=c.closest('.r'),m=row&&S.chats[cur]&&S.chats[cur][+row.dataset.i];if(m&&m.transfer)trfTap(m)},true);
 function trfOpen(){
- const p=P(cur);if(!p)return;if(p.blocked)return toast('已拉黑，请先解除拉黑');
+ const p=P(cur);if(!p)return;if(mioBlocked(p))return toast(mioBlockedNotice(p));
  let el=$('#trsheet');if(!el){el=document.createElement('div');el.id='trsheet';document.body.appendChild(el)}
  el.innerHTML='<div class="trs-box"><div class="trs-top"><button type="button" data-trs="x">取消</button><b>转账给 '+esc(p.name)+'</b><span style="min-width:44px"></span></div><div class="trs-amt"><span>¥</span><input id="trs-amt" inputmode="decimal" placeholder="0.00" autocomplete="off"></div><input class="trs-note" id="trs-note" placeholder="转账备注（可选）" maxlength="40" autocomplete="off"><small class="trs-bal">钱包余额 '+fmtMoney(wlOf('me').balance)+'</small><button type="button" class="trs-ok" data-trs="ok">确认转账</button></div>';
  el.classList.add('on');setTimeout(()=>{const i=$('#trs-amt');if(i)i.focus()},60);
@@ -9027,7 +9109,7 @@ function kinApplyAI(h,data,pid){pid=pid||cur;
   m.content=kinText(m);h.push(m);save();
 }
 function kinOpen(){
-  const p=P(cur);if(!p)return;if(p.blocked)return toast('已拉黑，请先解除拉黑');
+  const p=P(cur);if(!p)return;if(mioBlocked(p))return toast(mioBlockedNotice(p));
   let el=$('#trsheet');if(!el){el=document.createElement('div');el.id='trsheet';document.body.appendChild(el)}
   const ex=wlOf('me').cards.find(c=>c.kin==='out'&&c.peer===cur);
   el.innerHTML='<div class="trs-box"><div class="trs-top"><button type="button" data-kin="x">取消</button><b>赠送亲属卡给 '+esc(p.name)+'</b><span style="min-width:44px"></span></div><div class="trs-amt"><span>¥</span><input id="kin-amt" inputmode="decimal" placeholder="每月额度" autocomplete="off" value="'+(ex?esc(fmtAmt(ex.limit)):'')+'"></div><small class="trs-bal">'+(ex?'已送过一张，确认后会替换成新额度。':'对方可在每月额度内使用你的钱包（模拟）。')+'</small><button type="button" class="trs-ok" data-kin="ok">确认赠送</button></div>';
@@ -11385,7 +11467,7 @@ const mioGroups=()=>((S.groupsByUser||(S.groupsByUser={}))[S.activeUserProfile]|
 let mioGroupId='',mioGroupCssReady=false;
 const mioGroupJobs=new Map();
 const mioGroup=()=>mioGroups().find(g=>g.id===mioGroupId);
-const mioMembers=g=>momentBound().filter(p=>(g.members||[]).includes(p.id));
+const mioMembers=g=>momentBound().filter(p=>!mioBlocked(p)&&(g.members||[]).includes(p.id));
 const mioChatCssMap={'v-chat':'v-mio-group','msgs':'gc-msgs','inp':'gc-inp','ta':'gc-ta','send':'gc-send','plus':'gc-plus','ctitle':'gc-title','cmn':'gc-options'};
 const mioChatCssRe=/#(v-chat|msgs|inp|ta|send|plus|ctitle|cmn)(?![\w-])/g;
 function mioChatCss(css){return String(css||'').replace(mioChatCssRe,(_,id)=>'#'+mioChatCssMap[id])}
@@ -11422,15 +11504,26 @@ function mioGroupEdit(g){
 }
 function mioGroupOptions(g){iosSheet({title:g.name,items:[
  {label:'群成员 / 群名称',run:()=>mioGroupEdit(g)},
+ {label:'查找聊天记录',run:()=>mioGroupSearch(g)},
+ {label:'气泡头像：'+(g.avatarMode==='all'?'每条消息':'仅首条'),run:()=>iosSheet({title:'气泡头像',items:[{label:'仅连续消息首条',run:()=>{g.avatarMode='first';save();mioGroupRender()}},{label:'每条消息',run:()=>{g.avatarMode='all';save();mioGroupRender()}}]})},
+ {label:g.readReceipts===false?'显示已读 / 未读':'隐藏已读 / 未读',run:()=>{g.readReceipts=g.readReceipts===false;save();mioGroupRender()}},
  {label:'聊天美化',run:()=>iosSheet({title:'选择原有聊天主题',items:[{label:'系统默认',run:()=>{g.css='';save();mioGroupRender()}},...(S.themes||[]).map(t=>({label:t.name||'未命名',run:()=>{g.css=t.id;save();mioGroupRender()}}))]})},
  {label:'聊天壁纸',run:()=>pickWall(src=>{g.wall=src;save();mioGroupRender()})},
  {label:'恢复默认壁纸',run:()=>{g.wall='';save();mioGroupRender()}},
  {label:'删除群聊',red:true,run:()=>{if(mioGroupJobs.has(g.id))return toast('请等待回复结束');if(!confirm('确定删除此群聊和群聊记录？单聊不受影响。'))return;const a=mioGroups();a.splice(a.indexOf(g),1);save();back()}}
 ]})}
+function mioGroupSearch(g){
+ const mask=document.createElement('div');mask.className='ctc-mask';
+ mask.innerHTML='<div class="ctc-sheet"><div class="ctc-sh-h"><button type="button" data-gs-close>关闭</button><h3>查找聊天记录</h3></div><input class="mio-gs-q" type="search" placeholder="关键词 / 日期 / 消息类型"><div class="mio-gs-results"><p class="note">输入内容查找</p></div></div>';
+ const q=mask.querySelector('.mio-gs-q'),res=mask.querySelector('.mio-gs-results');mask.querySelector('[data-gs-close]').onclick=()=>mask.remove();mask.onclick=e=>{if(e.target===mask)mask.remove()};
+ q.oninput=()=>{const a=mioFindMessages(g.msgs,q.value);res.innerHTML=a.length?'<div class="mio-search-count">'+a.length+' 条相关消息</div>'+a.map(({m,i})=>`<button type="button" class="row sr mio-gs-result" data-gs-i="${i}"><div><p>${esc(m.pid==='me'?S.me.name:(P(m.pid)||{}).name||m.name||'角色')}</p><small>${esc(quoteText(m)||'消息')}</small></div><span class="tm">${m.t?new Date(m.t).toLocaleDateString('zh-CN'):''}</span></button>`).join(''):'<p class="note">没有找到相关消息</p>';res.querySelectorAll('[data-gs-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.gsI;mask.remove();if(mioGroup()!==g)return;g.showN=Math.max(g.showN||150,g.msgs.length-i+20);mioGroupRender();const el=$('#gc-msgs [data-i="'+i+'"]');if(el){el.scrollIntoView({block:'center'});el.classList.add('msg-flash');setTimeout(()=>el.classList.remove('msg-flash'),1600)}})};
+ document.body.appendChild(mask);q.focus()
+}
 function mioGroupRender(){
  const g=mioGroup();if(!g)return back();
  mioGroupBaseStyles();
  const root=$('#v-mio-group'),box=$('#gc-msgs'),job=mioGroupJobs.get(g.id);
+ if(mioStampReads(g.msgs,m=>m.pid==='me'))save();
  const theme=(S.themes||[]).find(t=>t.id===g.css),wall=g.wall||S.chatWall||'';
  let st=$('#mio-group-theme');if(!st){st=document.createElement('style');st.id='mio-group-theme';document.head.appendChild(st)}
  st.textContent=theme?mioChatCss(theme.css):'';
@@ -11440,16 +11533,17 @@ function mioGroupRender(){
  box.innerHTML='';
  const count=g.showN||150;
  if(g.msgs.length>count){const more=document.createElement('button');more.type='button';more.className='msg-more';more.textContent='查看更早的消息（还有 '+(g.msgs.length-count)+' 条）';more.onclick=()=>{g.showN=count+150;mioGroupRender();box.scrollTop=0};box.appendChild(more)}
- let last=null;
+ let last=null,index=Math.max(0,g.msgs.length-count);
  for(const m of g.msgs.slice(-count)){
   const me=m.pid==='me',p=me?S.me:(P(m.pid)||{name:m.name||'已移除角色'}),first=!last||last.pid!==m.pid||m.t-last.t>300000;
   if(!last||new Date(last.t).toDateString()!==new Date(m.t).toDateString()){const d=document.createElement('div');d.className='dd';d.textContent=new Date(m.t).toLocaleDateString('zh-CN');box.appendChild(d)}
-  const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');
+  const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');r.dataset.i=index++;
   const avatar=document.createElement('div');avatar.className='av';avatar.innerHTML=av(p);
+  if(g.avatarMode==='all')avatar.style.setProperty('visibility','visible','important');
   const col=document.createElement('div');col.className='col';if(!me&&first){const n=document.createElement('div');n.className='nm';n.textContent=p.name;col.appendChild(n)}
   const bw=document.createElement('div');bw.className='bw';const b=document.createElement('div');b.className='m';b.textContent=m.content;
   if(mioImageSafe(m.image)){b.classList.add('image-msg');b.textContent='';const img=document.createElement('img');img.src=m.image;img.alt='群聊图片';img.loading='lazy';img.className='mio-chat-image';b.appendChild(img);if(m.content){const caption=document.createElement('div');caption.textContent=m.content;b.appendChild(caption)}}
-  const tm=document.createElement('span');tm.className='tm';tm.textContent=hm(m.t);bw.append(b,tm);col.appendChild(bw);r.append(avatar,col);box.appendChild(r);last=m;
+  const tm=document.createElement('span');tm.className='tm';tm.textContent=hm(m.t);bw.append(b,tm);col.appendChild(bw);if(me&&g.readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);col.appendChild(receipt)}r.append(avatar,col);box.appendChild(r);last=m;
  }
  if(!g.msgs.length){const e=document.createElement('div');e.className='dd';e.textContent='群聊已创建，发条消息开始聊天';box.appendChild(e)}
  $('#gc-send').disabled=!!job;$('#gc-options').onclick=()=>mioGroupOptions(g);
@@ -13730,6 +13824,12 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 <style id="mio-extension-ui">
 .of-scene-art{display:block;width:100%;max-height:480px;object-fit:contain;border-radius:12px;margin:10px 0 2px}
 .mio-chat-image{display:block;max-width:min(220px,50vw);max-height:320px;object-fit:contain;border-radius:12px}
+.mio-read-stamp{font-size:10px;line-height:1.2;color:var(--sub);font-weight:500;white-space:nowrap;align-self:flex-end;margin:0 3px}
+.mio-read-stamp.unread{opacity:.78}
+.mio-search-count{padding:8px 16px;font-size:12px;color:var(--sub)}
+.mio-gs-q{width:100%;margin:8px 0;padding:10px;border-radius:12px;background:var(--p);color:var(--ink)}
+.mio-gs-results{max-height:55vh;overflow-y:auto}
+.mio-gs-result{display:flex;width:100%;text-align:left;color:inherit}
 #of-image:disabled{opacity:.5}
 #of-image{white-space:nowrap}
 .mio-g-name{display:block;width:calc(100% - 24px);margin:0 12px 8px;padding:10px;border-radius:10px;background:var(--p);color:var(--ink)}
