@@ -1,0 +1,225 @@
+"""Independent human-to-human messaging service. No AI or music credentials."""
+import base64
+import hashlib
+import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+DATA = Path(os.environ.get('DATA_DIR', os.environ.get('RAILWAY_VOLUME_MOUNT_PATH','./data')))
+DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
+DB = DATA / 'online.sqlite3'
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(CORSMiddleware, allow_origins=os.environ.get('ALLOWED_ORIGINS', 'https://jyu94838-sketch.github.io').split(','), allow_methods=['GET','POST'], allow_headers=['Authorization','Content-Type'])
+
+@app.middleware('http')
+async def limits(request, call_next):
+    if request.method == 'POST':
+        try:
+            n=int(request.headers.get('content-length','0'))
+        except ValueError:
+            n=0
+        if n<=0 or n>1000000:
+            return JSONResponse({'detail':'请求内容过大或长度无效'},status_code=413)
+    response=await call_next(request)
+    response.headers['Cache-Control']='no-store'
+    return response
+
+@contextmanager
+def db():
+    c = sqlite3.connect(DB, timeout=10)
+    c.row_factory = sqlite3.Row
+    c.execute('PRAGMA foreign_keys=ON')
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
+
+with db() as c:
+    c.executescript('''
+    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, name TEXT NOT NULL, avatar TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS links(a TEXT NOT NULL REFERENCES users(id), b TEXT NOT NULL REFERENCES users(id), sender TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(a,b));
+    CREATE TABLE IF NOT EXISTS blocks(owner TEXT NOT NULL, peer TEXT NOT NULL, PRIMARY KEY(owner,peer));
+    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL, nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, read_at INTEGER, UNIQUE(sender,nonce));
+    CREATE INDEX IF NOT EXISTS pair_messages ON messages(sender,recipient,id);
+    CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, bucket INTEGER NOT NULL, n INTEGER NOT NULL);
+    ''')
+
+def fail(code, msg):
+    raise HTTPException(code, msg)
+
+def digest(s):
+    return hashlib.sha256(s.encode()).hexdigest()
+
+def rate(c, key, maximum, seconds=60):
+    bucket = int(time.time()) // seconds
+    c.execute('INSERT INTO limits VALUES(?,?,1) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN bucket=excluded.bucket THEN n+1 ELSE 1 END,bucket=excluded.bucket', (key,bucket))
+    if c.execute('SELECT n FROM limits WHERE k=?',(key,)).fetchone()[0] > maximum:
+        fail(429,'操作太频繁，请稍后重试')
+
+def auth(c, authorization):
+    if not authorization or not re.fullmatch(r'Bearer [\w-]{43}', authorization):
+        fail(401,'请先创建联机身份')
+    u = c.execute('SELECT id,name,avatar FROM users WHERE token=?',(digest(authorization[7:]),)).fetchone()
+    if not u:
+        fail(401,'联机身份无效')
+    return u
+
+def safe_image(s, limit=850000):
+    if not s:
+        return ''
+    if len(s)>limit or not re.fullmatch(r'data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+',s):
+        fail(400,'仅支持压缩后的 JPEG、PNG 或 WebP 图片')
+    try:
+        raw=base64.b64decode(s.split(',',1)[1],validate=True)
+    except ValueError:
+        fail(400,'图片格式无效')
+    if not (raw.startswith(b'\xff\xd8\xff') or raw.startswith(b'\x89PNG\r\n\x1a\n') or (raw.startswith(b'RIFF') and raw[8:12]==b'WEBP')):
+        fail(400,'图片内容无效')
+    return s
+
+class Profile(BaseModel):
+    name: str = Field(min_length=1,max_length=40)
+    avatar: str = Field(default='',max_length=170000)
+
+class Peer(BaseModel):
+    peer: str = Field(min_length=16,max_length=16)
+
+class Send(Peer):
+    nonce: str = Field(min_length=16,max_length=64)
+    content: str = Field(default='',max_length=4000)
+    image: str = Field(default='',max_length=850000)
+
+def pair(a,b):
+    return tuple(sorted((a,b)))
+
+def blocked(c,a,b):
+    return c.execute('SELECT 1 FROM blocks WHERE (owner=? AND peer=?) OR (owner=? AND peer=?)',(a,b,b,a)).fetchone()
+
+def require_friend(c,a,b):
+    if blocked(c,a,b) or not c.execute('SELECT 1 FROM links WHERE a=? AND b=? AND accepted=1',pair(a,b)).fetchone():
+        fail(403,'对方不是好友或当前无法联系')
+
+@app.get('/health')
+def health():
+    return {'ok':True,'service':'mio-online'}
+
+@app.post('/register')
+def register(p:Profile, request:Request):
+    avatar=safe_image(p.avatar,170000)
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        rate(c,'register:'+digest(request.client.host),10,3600)
+        if c.execute('SELECT count(*) FROM users').fetchone()[0]>=int(os.environ.get('MAX_USERS','100')):
+            fail(429,'联机名额已满')
+        token=secrets.token_urlsafe(32); code=secrets.token_hex(8).upper()
+        c.execute('INSERT INTO users VALUES(?,?,?,?)',(code,digest(token),p.name.strip() or '玩家',avatar))
+        return {'id':code,'token':token,'name':p.name.strip() or '玩家','avatar':avatar}
+
+@app.get('/me')
+def me(authorization:str=Header(default='')):
+    with db() as c:
+        return dict(auth(c,authorization))
+
+@app.post('/profile')
+def profile(p:Profile, authorization:str=Header(default='')):
+    with db() as c:
+        u=auth(c,authorization);rate(c,'profile:'+u['id'],10)
+        c.execute('UPDATE users SET name=?,avatar=? WHERE id=?',(p.name.strip() or '玩家',safe_image(p.avatar,170000),u['id']))
+        return {'ok':True}
+
+@app.get('/friends')
+def friends(authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id']
+        rows=c.execute('''SELECT u.id,u.name,u.avatar,l.sender,l.accepted,
+        (SELECT count(*) FROM messages m WHERE m.sender=u.id AND m.recipient=? AND m.read_at IS NULL) unread
+        FROM links l JOIN users u ON u.id=CASE WHEN l.a=? THEN l.b ELSE l.a END WHERE l.a=? OR l.b=?''',(a,a,a,a)).fetchall()
+        return {'links':[dict(r) for r in rows if not blocked(c,a,r['id'])], 'blocked':[dict(r) for r in c.execute('SELECT u.id,u.name FROM blocks b JOIN users u ON u.id=b.peer WHERE b.owner=?',(a,))]}
+
+@app.post('/request')
+def request_friend(p:Peer,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];b=p.peer.upper();rate(c,'request:'+a,10,3600)
+        if a==b or blocked(c,a,b) or not c.execute('SELECT 1 FROM users WHERE id=?',(b,)).fetchone():
+            fail(404,'无法添加该好友')
+        c.execute('INSERT OR IGNORE INTO links(a,b,sender) VALUES(?,?,?)',(*pair(a,b),a))
+        return {'ok':True}
+
+@app.post('/accept')
+def accept(p:Peer,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];b=p.peer.upper()
+        if blocked(c,a,b) or not c.execute('UPDATE links SET accepted=1 WHERE a=? AND b=? AND sender=? AND accepted=0',(*pair(a,b),b)).rowcount:
+            fail(403,'没有待处理的好友申请')
+        return {'ok':True}
+
+@app.post('/remove')
+def remove(p:Peer,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];c.execute('DELETE FROM links WHERE a=? AND b=?',pair(a,p.peer.upper()))
+        return {'ok':True}
+
+@app.post('/block')
+def block(p:Peer,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];b=p.peer.upper()
+        if a==b or not c.execute('SELECT 1 FROM users WHERE id=?',(b,)).fetchone():fail(404,'无法操作')
+        c.execute('INSERT OR IGNORE INTO blocks VALUES(?,?)',(a,b));c.execute('DELETE FROM links WHERE a=? AND b=?',pair(a,b))
+        return {'ok':True}
+
+@app.post('/unblock')
+def unblock(p:Peer,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];c.execute('DELETE FROM blocks WHERE owner=? AND peer=?',(a,p.peer.upper()))
+        return {'ok':True}
+
+@app.get('/messages/{peer}')
+def messages(peer:str,after:int=0,before:int=0,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];b=peer.upper();require_friend(c,a,b)
+        cap=20
+        if after:
+            rows=c.execute('SELECT * FROM messages WHERE ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) AND id>? ORDER BY id LIMIT ?',(a,b,b,a,after,cap)).fetchall()
+        else:
+            rows=c.execute('SELECT * FROM messages WHERE ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) AND (?=0 OR id<?) ORDER BY id DESC LIMIT ?',(a,b,b,a,before,before,cap)).fetchall()[::-1]
+        if rows and not before:
+            c.execute('UPDATE messages SET read_at=? WHERE sender=? AND recipient=? AND id<=? AND read_at IS NULL',(int(time.time()*1000),b,a,rows[-1]['id']))
+        return {'messages':[dict(r) for r in rows],'more':len(rows)==cap}
+
+@app.get('/receipts/{peer}')
+def receipts(peer:str,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];b=peer.upper();require_friend(c,a,b)
+        return {'read_through':c.execute('SELECT coalesce(max(id),0) FROM messages WHERE sender=? AND recipient=? AND read_at IS NOT NULL',(a,b)).fetchone()[0]}
+
+@app.post('/send')
+def send(p:Send,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];b=p.peer.upper();require_friend(c,a,b);rate(c,'send:'+a,50)
+        text=p.content.strip();image=safe_image(p.image)
+        if not (text or image):fail(400,'不能发送空消息')
+        existing=c.execute('SELECT * FROM messages WHERE sender=? AND nonce=? AND recipient=?',(a,p.nonce,b)).fetchone()
+        if existing:return dict(existing)
+        if c.execute('PRAGMA page_count').fetchone()[0]*c.execute('PRAGMA page_size').fetchone()[0]>65000000:
+            fail(429,'服务器储存空间不足，请联系站长')
+        if c.execute('SELECT count(*) FROM messages WHERE sender=?',(a,)).fetchone()[0]>=10000:
+            fail(429,'该账号消息储存已达上限')
+        if image:
+            if c.execute('SELECT coalesce(sum(length(image)),0) FROM messages WHERE sender=?',(a,)).fetchone()[0]+len(image)>10000000:
+                fail(429,'该账号图片储存已达上限')
+            if c.execute('SELECT coalesce(sum(length(image)),0) FROM messages').fetchone()[0]+len(image)>40000000:
+                fail(429,'服务器图片储存已达上限')
+        c.execute('INSERT OR IGNORE INTO messages(sender,recipient,nonce,content,image,t) VALUES(?,?,?,?,?,?)',(a,b,p.nonce,text,image,int(time.time()*1000)))
+        row=c.execute('SELECT * FROM messages WHERE sender=? AND nonce=? AND recipient=?',(a,p.nonce,b)).fetchone()
+        if not row:fail(409,'请重试发送')
+        return dict(row)
