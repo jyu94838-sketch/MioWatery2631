@@ -8163,7 +8163,7 @@ function msHome(){
  const fvTile=msTile(`<div class="ms-art tile fv">${rpSvg('star',1)}</div>`,`喜爱歌曲 <i class="rs">${rpSvg('star',1)}</i>`,lib.length?lib.length+' 首歌曲':'歌单','data-ms-favs');
  const recTiles=rec.map((t,i)=>msTile(msArt(t,'tile'),esc(t.title),esc(t.artist),`data-ms-play="r:${i}"`)).join('');
  const added=lib.slice(0,12).map((t,i)=>msTile(msArt(t,'tile'),esc(t.title),esc(t.artist),`data-ms-play="l:${i}"`)).join('');
- return`<div class="ms-h">专属精选推荐</div><div class="ms-row ms-hs ms-snap">${cA}${cB}${cC}${cD}</div>`
+ return ((!qqOn()||qqCfg().managed&&MS.qqConnected!==true)?`<div class="ms-e">${MS.qqAutoBusy?'正在准备独立音乐连接…':esc(MS.qqAutoError||'QQ 音乐 · 使用自己的账号扫码登录')}<br><button class="ms-retry" data-ms-qqset>扫码登录 QQ 音乐</button></div>`:'')+`<div class="ms-h">专属精选推荐</div><div class="ms-row ms-hs ms-snap">${cA}${cB}${cC}${cD}</div>`
   +`<div class="ms-h">最近播放${rpSvg('chr')}</div><div class="ms-row ms-hs">${stTile}${fvTile}${recTiles}</div>`
   +(lib.length?`<div class="ms-h">最近添加${rpSvg('chr')}</div><div class="ms-row ms-hs">${added}</div>`:'')
   +(rec.length||lib.length?'':'<p class="ms-note">还没有播放记录。去「新发现」听点新歌，这里会出现为你定制的推荐。</p>');
@@ -8177,7 +8177,11 @@ function msResultsHTML(){
 }
 const msDiscover=()=>`<div class="ms-sbar"><div class="ms-search">${rpSvg('se')}<input id="ms-q" placeholder="搜索歌曲、艺人" value="${esc(MS.q)}" autocomplete="off" enterkeyhint="search"></div><button class="ms-cancel" data-ms-searchcancel>取消</button></div><div id="ms-results">${msResultsHTML()}</div>`;
 const msSkel=()=>`<div class="ms-sk"><div class="l s"></div><div class="l"></div><div class="l m"></div><div class="blk"></div><div class="l h"></div>${Array.from({length:4},()=>'<div class="rw"><i></i><div><div class="l"></div><div class="l m"></div></div></div>').join('')}</div>`;
-const qqCfg=()=>msM().qq||{};
+const QQ_MANAGED_BASE='https://qqmusic-production.up.railway.app';
+const QQ_MANAGED_STORAGE='mio-qqmusic-device-key-v1';
+const qqManagedKey=()=>{try{return localStorage.getItem(QQ_MANAGED_STORAGE)||''}catch(_){return''}};
+// Keep per-browser generated keys out of exported chat/character backups.
+const qqCfg=()=>{const c=msM().qq;if(c&&c.base&&c.key)return c;const key=qqManagedKey();return key?{base:QQ_MANAGED_BASE,key,managed:true}:{}};
 const qqOn=()=>{const c=qqCfg();return !!(c.base&&c.key)};
 const qqBase=()=>String(qqCfg().base||'').replace(/\/+$/,'');
 async function qqApi(path,body){
@@ -8186,10 +8190,36 @@ async function qqApi(path,body){
  try{
   const r=await fetch(qqBase()+'/api/music/'+path,{method:body?'POST':'GET',headers:Object.assign({'X-Access-Key':c.key},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined,signal:ctl.signal});
   let j=null;try{j=await r.json()}catch(e){}
-  if(!r.ok){const d=j&&(j.detail||j.error);throw new Error(r.status===401?(d==='not_logged_in'?'后端还没有登录 QQ 音乐，请扫码登录':'访问密钥不对'):(typeof d==='string'?d:'请求失败 '+r.status))}
+  if(!r.ok){const d=j&&(j.detail||j.error),err=new Error(r.status===401?(d==='not_logged_in'?'后端还没有登录 QQ 音乐，请扫码登录':'访问密钥不对'):(typeof d==='string'?d:'请求失败 '+r.status));err.status=r.status;err.detail=d;throw err}
   return j
  }catch(e){if(e.name==='AbortError')throw new Error('连接超时');if(e instanceof TypeError)throw new Error('无法连接后端，请检查网址');throw e}
  finally{clearTimeout(to)}
+}
+async function qqEnroll(){
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),20000);
+ try{
+  // Check storage before requesting a slot so blocked storage won't waste capacity.
+  localStorage.setItem(QQ_MANAGED_STORAGE+'-test','1');localStorage.removeItem(QQ_MANAGED_STORAGE+'-test');
+  const r=await fetch(QQ_MANAGED_BASE+'/api/music/enroll',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'omit',signal:ctl.signal});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||'音乐服务暂时不可用');
+  if(typeof j.key!=='string'||!/^[A-Za-z0-9_-]{40,64}$/.test(j.key))throw new Error('独立连接凭证无效');
+  localStorage.setItem(QQ_MANAGED_STORAGE,j.key);msM().disc=null;save();return j.key;
+ }finally{clearTimeout(tm)}
+}
+async function msAutoQQ(force=false){
+ if(MS.qqAutoBusy||document.querySelector('.ms-qr'))return;
+ if(!force&&MS.qqAutoAttempted)return;
+ const c=qqCfg();if(c.base&&c.key&&!c.managed)return;
+ MS.qqAutoAttempted=true;MS.qqAutoBusy=true;MS.qqAutoError='';let login=false;
+ try{
+  if(!qqManagedKey())await qqEnroll();
+  let s;
+  try{s=await qqApi('status')}catch(e){if(e.status!==401||e.detail==='not_logged_in')throw e;localStorage.removeItem(QQ_MANAGED_STORAGE);msM().disc=null;save();await qqEnroll();s=await qqApi('status')}
+  MS.qqConnected=!!s.connected;
+  if(s.connected){MS.discErr='';msLoadDisc(true)}else{MS.discErr='';login=true}
+ }catch(e){MS.qqAutoError=e.name==='AbortError'?'音乐连接超时，请重试':e instanceof TypeError?'无法连接音乐后端，请稍后重试':(e.message||'QQ 音乐连接失败');MS.qqConnected=false}
+ finally{MS.qqAutoBusy=false;msRender()}
+ if(login){if($('#v-music').classList.contains('on'))msQQLogin();else MS.qqAutoAttempted=false}
 }
 const msQQ=s=>({id:'qq'+s.mid,mid:s.mid,title:s.title,artist:s.artist,album:s.album||'',art:s.art||'',duration:s.duration||0,src:'qq',mediaMid:s.mediaMid||'',type:s.type||0,vip:!!s.vip});
 async function qqPlaylistAll(id,cap){
@@ -8216,10 +8246,10 @@ async function msLoadDisc(force){
  }catch(e){MS.discErr=e.message||'加载失败'}
  MS.discLoading=0;msRender()
 }
-function msDiscEnsure(){const d=msM().disc;if(!qqOn()||MS.discLoading||MS.discErr)return;if(d&&d.pls&&Date.now()-d.ts<216e5)return;msLoadDisc()}
+function msDiscEnsure(){const d=msM().disc;if(!qqOn()||MS.discLoading||MS.discErr||MS.qqAutoBusy||qqCfg().managed&&MS.qqConnected!==true)return;if(d&&d.pls&&Date.now()-d.ts<216e5)return;msLoadDisc()}
 function msBrowse(){
  const d=msM().disc,chr=rpSvg('chr');
- if(!qqOn())return`<div class="ms-e">连接 QQ 音乐后，这里会显示你的歌单和最近喜欢的歌<br><button class="ms-retry" data-ms-qqset>去连接</button></div>`;
+ if(!qqOn()||qqCfg().managed&&MS.qqConnected!==true)return`<div class="ms-e">${MS.qqAutoBusy?'正在准备独立音乐连接…':esc(MS.qqAutoError||'扫码登录你自己的 QQ 音乐账号，即可同步歌单。')}<br><button class="ms-retry" data-ms-qqset>扫码登录</button></div>`;
  if(!d||!d.pls||!d.pls.length){
   if(MS.discErr)return`<div class="ms-e">${esc(MS.discErr)}<br><button class="ms-retry" data-ms-retry>重试</button> <button class="ms-retry alt" data-ms-qqset>连接设置</button></div>`;
   return msSkel()
@@ -8266,29 +8296,31 @@ const msConfirm=async(title,msg)=>!!(await msDlg(title,msg,[],'清空'));
 
 async function msQQAsk(){
   const c=qqCfg();
-  const r=await msAsk('QQ 音乐后端',[{label:'后端地址（https 开头）',value:c.base||''},{label:'访问密钥',value:c.key||''}]);
+  const r=await msAsk('自定义 QQ 音乐后端',[{label:'后端地址（https 开头）',value:c.base||''},{label:'访问密钥',value:c.managed?'':(c.key||'')}]);
   if(!r)return;
   const base=r[0].trim().replace(/\/+$/,''),key=r[1].trim();
   if(!base||!key)return toast('地址和密钥都要填');
   msM().qq={base,key};msM().disc=null;MS.discErr='';save();msQQTest(true)
 }
 function msQQSetup(){
-  if(!qqOn())return msQQAsk();
+  if(!qqOn()||qqCfg().managed&&MS.qqConnected!==true)return msSheetW([{label:'扫码登录 QQ 音乐',run:()=>msAutoQQ(true)},{label:'自定义后端',run:msQQAsk},{label:'取消'}]);
   msSheetW([
     {label:'测试连接',run:()=>msQQTest()},
     {label:'扫码登录 QQ 音乐',run:msQQLogin},
     {label:'修改后端地址与密钥',run:msQQAsk},
-    {label:'断开连接',danger:1,run:()=>{msM().qq=null;msM().disc=null;MS.discErr='';save();msRender();toast('已断开')}},
+    {label:qqCfg().managed?'退出 QQ 音乐账号':'断开连接',danger:1,run:async()=>{try{if(qqCfg().managed){await qqApi('logout',{});MS.qqConnected=false}else msM().qq=null;msM().disc=null;MS.discErr='';save();msRender();toast('已断开')}catch(e){toast(e.message)}}},
     {label:'取消'}
   ])
 }
 async function msQQTest(load){
  try{const s=await qqApi('status');
+  if(qqCfg().managed)MS.qqConnected=!!s.connected;
   if(!s.connected){toast('后端可用，但还没有登录 QQ 音乐');msQQLogin();return}
   toast('已连接 QQ 音乐');if(load){MS.discErr='';msLoadDisc(true)}
  }catch(e){toast(e.message)}
 }
 async function msQQLogin(){
+ if(document.querySelector('.ms-qr'))return;
  const ov=document.createElement('div');ov.className='ms-qr';
  ov.innerHTML='<div class="box"><b>用手机 QQ 音乐扫码</b><img alt=""><p>正在获取二维码…</p><button type="button">关闭</button></div>';
  document.body.appendChild(ov);let alive=true;const close=()=>{alive=false;ov.remove()};
@@ -8298,7 +8330,7 @@ async function msQQLogin(){
   for(let i=0;i<95&&alive;i++){
    await new Promise(z=>setTimeout(z,2000));if(!alive)return;
    const s=await qqApi('login/status');
-   if(s.state==='connected'){toast('QQ 音乐已连接');close();MS.discErr='';msLoadDisc(true);return}
+   if(s.state==='connected'){if(qqCfg().managed)MS.qqConnected=true;toast('QQ 音乐已连接');close();MS.discErr='';msRender();msLoadDisc(true);return}
    if(s.state==='error'){ov.querySelector('p').textContent='二维码已失效，请关闭后重新获取';return}
   }
  }catch(e){if(alive)ov.querySelector('p').textContent=e.message}
@@ -8380,6 +8412,7 @@ function msRender(){
  if(keepHs)root.querySelectorAll('.ms-hs').forEach((e,i)=>{if(hs[i])e.scrollLeft=hs[i]});
  msProgress();
  if(MS.tab===1&&!srch)msDiscEnsure();
+ if(!MS.qqAutoAttempted&&!MS.qqAutoBusy)msAutoQQ();
 }
 function msProgress(){const d=MSA.duration||0,c=MSA.currentTime||0,s=$('#ms-seek'),a=$('#ms-t1'),b=$('#ms-t2');if(s&&!MS.seeking&&d)s.value=Math.round(c/d*1000);if(a)a.textContent=msFmt(c);if(b)b.textContent=msFmt(d)}
 function msMedia(t){try{if(!('mediaSession' in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album||'',artwork:t.art?[{src:t.art,sizes:'400x400'}]:[]});navigator.mediaSession.setActionHandler('nexttrack',()=>msNext(1));navigator.mediaSession.setActionHandler('previoustrack',()=>msNext(-1))}catch(e){}}
