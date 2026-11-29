@@ -8,7 +8,7 @@
   ALLOWED_ORIGINS  允许的网页来源，逗号分隔，例如 https://你的名字.github.io。不设置则允许所有来源
   DATA_DIR         登录凭证目录，默认 private-data（里面是登录状态，不要公开）
   PUBLIC_ENROLLMENT  设为 1 才允许玩家自动获得独立访问密钥；默认关闭
-  PUBLIC_MAX_USERS   自动注册的最大账号数，默认 30（不包括 ACCESS_KEY 管理员）
+  PUBLIC_MAX_USERS   自动注册的最大账号数，默认 35（不包括 ACCESS_KEY 管理员）
 
 启动：
   ACCESS_KEY=你的密钥 uvicorn main:app --host 127.0.0.1 --port 8788
@@ -41,7 +41,7 @@ DATA = Path(os.environ.get("DATA_DIR", "private-data"))
 DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
 ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 PUBLIC_ENROLLMENT = os.environ.get("PUBLIC_ENROLLMENT", "0") == "1"
-PUBLIC_MAX_USERS = max(1, min(200, int(os.environ.get("PUBLIC_MAX_USERS", "30"))))
+PUBLIC_MAX_USERS = max(1, min(200, int(os.environ.get("PUBLIC_MAX_USERS", "35"))))
 PUBLIC_PENDING_TTL = 24 * 3600
 
 KEYS = []
