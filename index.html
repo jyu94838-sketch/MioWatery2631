@@ -7609,7 +7609,7 @@ function mount(){
  const d=document.createElement('div');d.id='vcui';d.dataset.st='out';
  d.innerHTML=`<button class="vc-info" type="button" id="vc-info" aria-label="缩小为悬浮窗">${SV.info}</button>
 <div class="vc-head"><div class="vc-time" id="vc-time"></div><div class="vc-name" id="vc-name"></div><div class="vc-tag" id="vc-tag"></div></div>
-<div class="mio-vc-stage" id="mio-vc-stage"><div class="mio-vc-peer" id="mio-vc-peer"></div><div class="mio-vc-self" id="mio-vc-self"></div><button type="button" id="mio-vc-upload">＋ 上传照片 / 视频</button><small>AI 模拟视频通话 · 不开启摄像头</small></div>
+<div class="mio-vc-stage" id="mio-vc-stage"><div class="mio-vc-peer" id="mio-vc-peer"></div><div class="mio-vc-self" id="mio-vc-self"></div><div class="mio-vc-actions"><button type="button" id="mio-vc-image">生成照片</button><button type="button" id="mio-vc-video">生成视频</button></div><small>AI 模拟视频通话 · 不开启摄像头</small></div>
 <div class="vc-log" id="vc-log"></div>
 <div class="vc-in" id="vc-in"><textarea id="vc-ta" rows="1" placeholder="打字说话…" enterkeyhint="send" autocomplete="off"></textarea><button type="button" id="vc-send" aria-label="让对方回复">${SV.ai}</button></div>
 <div class="vc-grid" id="vc-grid">${B('vc-spk',SV.spk,'免提','')}${B('vc-txt',SV.txt,'字幕','')}${B('vc-mute',SV.mic,'静音','')}${B('vc-redo',SV.redo,'重答','')}${B('vc-end',SV.end,'结束','end')}${B('vc-kb',SV.kb,'键盘','')}</div>
@@ -7630,7 +7630,8 @@ function mount(){
  Q('#vc-mute').onclick=()=>{if(!CALL)return;CALL.mute=!CALL.mute;if(CALL.audio)CALL.audio.muted=CALL.mute;paint()};
  Q('#vc-kb').onclick=()=>{if(!CALL)return;CALL.showIn=!CALL.showIn;paint();if(CALL.showIn)setTimeout(()=>Q('#vc-ta').focus(),30)};
  Q('#vc-send').onclick=send;
- Q('#mio-vc-upload').onclick=()=>uploadVisual();
+ Q('#mio-vc-image').onclick=()=>liveAsset('image');
+ Q('#mio-vc-video').onclick=()=>liveAsset('video');
  const ta=Q('#vc-ta');
  ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
  ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,96)+'px';sendIcon()});
@@ -7661,7 +7662,7 @@ function paint(){
  const nm=nameOf(C.pid);
  Q('#vc-name').textContent=nm;
  Q('#vc-tag').textContent=C.state==='live'?(vOn()?'语音通话 · 同步文字记录':'文字通话 · 未接入语音'):(C.dir==='in'&&C.reason?'「'+C.reason+'」':(C.dir==='in'?'语音通话':'语音通话'));
- if(C.video){Q('#vc-tag').textContent=C.state==='live'?'视频通话 · AI 画面理解':'视频通话';const p=P(C.pid)||{},last=[...C.lines].reverse().find(l=>l.r==='u'&&l.frames&&l.frames.length);Q('#mio-vc-peer').innerHTML=av({avatar:p.faceLock||p.avatar,name:p.name});Q('#mio-vc-self').innerHTML=last&&mioImageSafe(last.frames[0])?'<img src="'+esc(last.frames[0])+'" alt="最近上传的画面">':av((S.userProfiles||[]).find(u=>u.id===C.owner)||S.me)}
+ if(C.video){Q('#vc-tag').textContent=C.state==='live'?'视频通话 · AI 画面理解':'视频通话';const p=P(C.pid)||{},last=[...C.lines].reverse().find(l=>l.r==='u'&&l.frames&&l.frames.length),asset=C.msg&&C.msg.call.assets&&C.msg.call.assets.at(-1);livePreview(C,Q('#mio-vc-peer'),asset,av({avatar:p.faceLock||p.avatar,name:p.name}));livePreview(C,Q('#mio-vc-self'),last,av((S.userProfiles||[]).find(u=>u.id===C.owner)||S.me));for(const id of ['#mio-vc-image','#mio-vc-video'])Q(id).disabled=!!(C.msg&&callAssetJobs.has(C.msg.call))}
  Q('#vc-spk').classList.toggle('on',!!C.spk);
  Q('#vc-txt').classList.toggle('on',!!C.showLog);
  Q('#vc-mute').classList.toggle('on',!!C.mute);
@@ -7691,13 +7692,13 @@ function addRec(pid,role,content,call){
  if(chatOpen()&&cur===pid)draw();
  return m;
 }
-function start(pid,video=false){
+function start(pid,video=false,visual=null){
  pid=pid||cur;sendIcon();
  if(CALL){if(CALL.pid===pid&&CALL.mini)return expand();return toast(CALL.pid===pid?'正在通话中':'正在和 '+nameOf(CALL.pid)+' 通话')}
  const p=P(pid);if(!p)return;
  if(mioBlocked(p))return toast(mioBlockedNotice(p));
  if(!S.cfg.key)return toast('请先在设置里填写 API Key');
- CALL=newCall(pid,'out',video);paint();logPaint();ringOn('out');
+ CALL=newCall(pid,'out',video);if(visual)CALL.lines.push(visual);paint();logPaint();ringOn('out');
  CALL.ringT=setTimeout(connect,1800+rnd(1400));
 }
 function incoming(pid,reason){
@@ -7726,11 +7727,12 @@ function hang(){
  }
  const dur=Math.max(0,Math.round((Date.now()-C.t0)/1000));
  C.msg.call.live=0;C.msg.call.dur=dur;C.msg.content=(C.video?'视频通话时长 ':'通话时长 ')+fmtD(dur);
- save();finish();if(C.video&&C.owner===S.activeUserProfile&&chatOpen()&&cur===C.pid)showRec(C.msg);
+ save();finish();
 }
 function finish(){
  const C=CALL;if(!C)return;
  C.token++;stopAudio(C);clearTimeout(C.ringT);ringOff();
+ for(const url of C.previewURLs||[])URL.revokeObjectURL(url);if(!C.msg)for(const l of C.lines)if(l.mediaKey)msDel(l.mediaKey).catch(()=>{});
  CALL=null;paint();logPaint();
  if(chatOpen()&&cur===C.pid)draw();
 }
@@ -7746,19 +7748,24 @@ function send(){
  addLine(C,'u',t);
 }
 function addLine(C,r,c,tr){const l={r,c,t:Date.now()};if(tr)l.tr=tr;C.lines.push(l);save();if(CALL===C)logPaint()}
-function uploadVisual(){
- const C=CALL;if(!C||!C.video||C.state!=='live'||C.busy||C.uploading||C.owner!==S.activeUserProfile)return toast('请等待本轮通话结束');
- if(C.lines.filter(l=>l.frames).length>=8)return toast('每次通话最多上传 8 张照片或短视频');
+let preparingVisual=false;
+function prepareVideoCall(pid){
+ if(CALL)return toast('已有通话进行中');
+ iosSheet({title:'视频通话',items:[{label:'导入照片或视频后拨打',run:()=>uploadVisual(pid)},{label:'直接拨打',run:()=>start(pid,true)}]});
+}
+function uploadVisual(pid){
+ if(CALL||preparingVisual)return toast('请等待当前操作结束');
+ const owner=S.activeUserProfile;
  const i=document.createElement('input');i.type='file';i.accept='image/*,video/*';
- i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;C.uploading=true;
+ i.onchange=async()=>{const f=i.files&&i.files[0];if(!f||CALL||preparingVisual)return;preparingVisual=true;let mediaKey='';
   try{
-   const caption=Q('#vc-ta').value.trim(),video=/^video\//i.test(f.type);let frames,mediaKey='',duration=0;
+   const video=/^video\//i.test(f.type);let frames,duration=0;
    if(video){const x=await mioCallVideoFrames(f);frames=x.frames;duration=x.duration}else frames=[await mioReadVisionFile(f)];
-   if(CALL!==C||C.owner!==S.activeUserProfile)return;
+   if(CALL||owner!==S.activeUserProfile||cur!==pid)return;
    if(video){mediaKey='call-video-'+uid()+Date.now().toString(36);await msPut(mediaKey,f)}
-   if(CALL!==C||C.owner!==S.activeUserProfile){if(mediaKey)await msDel(mediaKey);return}
-   C.lines.push({r:'u',c:(video?'[视频画面 '+duration+' 秒]':'[照片]')+(caption?' '+caption:''),frames,mediaKey,t:Date.now()});Q('#vc-ta').value='';save();paint();logPaint();respond();
-  }catch(e){toast('上传失败：'+e.message)}finally{C.uploading=false}
+   if(CALL||owner!==S.activeUserProfile||cur!==pid)return;
+   start(pid,true,{r:'u',c:video?'[视频画面 '+duration+' 秒]':'[照片]',frames,mediaKey,t:Date.now()});if(CALL&&CALL.pid===pid)mediaKey='';
+  }catch(e){toast('上传失败：'+e.message)}finally{if(mediaKey)await msDel(mediaKey);preparingVisual=false}
  };i.click();
 }
 function redo(){
@@ -7855,33 +7862,39 @@ function ctxOf(m){
  return ls.length?head+'\n'+ls.map(l=>(l.r==='u'?me:'你')+'：'+l.c).join('\n'):head+'（没有说话内容）';
 }
 const callAssetJobs=new WeakSet(),callMediaURLs=new Set();
+function livePreview(C,el,asset,fallback){
+ if(el._call===C&&el._asset===asset)return;el._call=C;el._asset=asset;
+ el.innerHTML=asset?callMediaHTML(asset)||fallback:fallback;
+ const v=el.querySelector('video');if(v){v.muted=true;v.loop=true;v.autoplay=true;msGet(asset.mediaKey).then(b=>{if(!b||CALL!==C||!v.isConnected)return;const url=URL.createObjectURL(b);(C.previewURLs||(C.previewURLs=[])).push(url);v.src=url;v.play().catch(()=>{})}).catch(()=>{})}
+}
+function liveAsset(kind){const C=CALL;if(!C||!C.video||C.state!=='live'||C.owner!==S.activeUserProfile)return;if(kind==='video')return generateCallAsset(C.msg,C.pid,kind,'both');iosSheet({title:'选择照片主体',items:[{label:'角色',run:()=>generateCallAsset(C.msg,C.pid,kind,'role')},{label:'我',run:()=>generateCallAsset(C.msg,C.pid,kind,'user')},{label:'我与角色同框',run:()=>generateCallAsset(C.msg,C.pid,kind,'both')}]})}
 function clearRecordMedia(){for(const u of callMediaURLs)URL.revokeObjectURL(u);callMediaURLs.clear()}
 function callMediaHTML(x){if(x.mediaKey&&/^[\w-]+$/.test(x.mediaKey))return '<video class="mio-vc-record-video" data-vc-media="'+esc(x.mediaKey)+'" controls playsinline preload="metadata"></video>';const src=x.src||(x.frames||[])[0];return mioImageSafe(src)?'<img class="mio-vc-record-img" src="'+esc(src)+'" alt="通话画面">':''}
 async function loadRecordMedia(root){for(const el of root.querySelectorAll('[data-vc-media]')){try{const b=await msGet(el.dataset.vcMedia);if(b&&el.isConnected&&root.classList.contains('on')){const u=URL.createObjectURL(b);callMediaURLs.add(u);el.src=u}else if(el.isConnected)el.replaceWith(document.createTextNode('视频文件不在此设备'))}catch(e){if(el.isConnected)el.replaceWith(document.createTextNode('视频读取失败'))}}}
 async function generateCallAsset(m,pid,kind,subject){
- const c=m.call,p=P(pid),owner=S.activeUserProfile,u=S.userProfiles.find(x=>x.id===owner);if(!c||c.live||!p||callAssetJobs.has(c))return toast('通话未结束或正在生成');
+ const c=m.call,p=P(pid),owner=S.activeUserProfile,u=S.userProfiles.find(x=>x.id===owner);if(!c||!c.live||!CALL||CALL.msg!==m||!p||callAssetJobs.has(c))return toast('请在视频通话中生成，或等待当前生成完成');
  const note=prompt(kind==='video'?'描述要生成的短视频（留空根据通话内容）':'描述要生成的照片（留空根据通话内容）','');if(note===null)return;
  const cfg={...S.cfg},ccfg={...(chatCfg(pid)||S.cfg)},whoText=subject==='both'?'角色和用户同框':subject==='user'?'仅用户':'仅角色',refs=kind==='image'?[...(subject!=='user'&&mioImageSafe(p.faceLock)?[p.faceLock]:[]),...(subject!=='role'&&mioImageSafe(u&&u.faceLock)?[u.faceLock]:[])]:[];
  if(subject!=='role'&&kind==='image'&&u&&u.faceLock&&!confirm('本次生图会将你的锁脸参照图发送至自己配置的生图服务，确定继续？'))return;
  if(kind==='video'&&(!cfg.videoBase||!cfg.videoKey||!cfg.videoModel))return toast('请先在设置 → 生图 API 配置视频生成 API');
- callAssetJobs.add(c);toast(kind==='video'?'正在生成短视频…':'正在生成照片…');
+ callAssetJobs.add(c);paint();toast(kind==='video'?'正在生成短视频…':'正在生成照片…');
  try{
   const scene=(c.lines||[]).slice(-20).map(l=>(l.r==='u'?'用户':'角色')+'：'+l.c).join('\n').slice(-4000),desc='主体：'+whoText+'。角色外貌设定：'+String(p.prompt||'').slice(0,1800)+(subject!=='role'?'。用户设定：'+String(u&&u.bio||'').slice(0,900):'')+'。通话：'+scene+'。用户要求：'+note;
   let mediaPrompt=note||desc;if(ccfg.key)mediaPrompt=await ask([{role:'system',content:'将以下内容整理成适合'+(kind==='video'?'短视频生成':'图片生成')+'的安全非露骨画面提示词，明确人物、动作、场景、光线及镜头。'+(kind==='image'&&cfg.imageProvider==='novelai'?'只输出英文逗号分隔 Danbooru 标签。':'只输出英文画面描述。')},{role:'user',content:desc}],null,undefined,ccfg);
   let asset;if(kind==='video'){const b=await mioGenerateVideo(mediaPrompt,cfg),key='call-video-'+uid()+Date.now().toString(36);await msPut(key,b);asset={kind,mediaKey:key}}else{let src=await generateImage(mediaPrompt,{cfg,faceRefs:refs,noFace:!refs.length});if(!mioImageSafe(src))throw Error('图片接口返回格式不支持');if(/^https:\/\//i.test(src)){try{const r=await fetch(src);if(r.ok)src=await mioReadVisionFile(await r.blob())}catch(_){}}asset={kind,src}}
   (c.assets||(c.assets=[])).push(asset);save();toast(kind==='video'?'视频已保存到通话记录':'照片已保存到通话记录');
-  if(owner===S.activeUserProfile&&cur===pid&&chatOpen())showRec(m);
- }catch(e){toast('生成失败：'+e.message)}finally{callAssetJobs.delete(c)}
+  if(CALL&&CALL.msg===m&&owner===S.activeUserProfile)paint();
+ }catch(e){toast('生成失败：'+e.message)}finally{callAssetJobs.delete(c);if(CALL&&CALL.msg===m)paint()}
 }
 function showRec(m){
  const c=m.call||{},r=Q('#vcrec'),ls=c.lines||[],info=cardInfo(m),nm=nameOf(cur);
  const pid=cur;clearRecordMedia();
  const when=new Date(m.t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
- r.innerHTML=`<div class="vc-card"><div class="vc-ch"><b>${esc(info.t)}</b><small>${esc(when)} · ${c.miss||c.declined||c.cancel?'未接通':fmtD(durOf(m))}</small></div><div class="vc-cb">${ls.length?ls.map(l=>`<div class="vc-rl ${l.r==='u'?'me':''}"><b>${esc(l.r==='u'?meName():nm)}</b>${esc(l.c)}${l.tr?`<div class="vc-rtr">${esc(l.tr)}</div>`:''}${callMediaHTML(l)}</div>`).join(''):'<div class="vc-empty">没有文字记录</div>'}${(c.assets||[]).map(a=>'<div class="vc-rl">'+(a.kind==='video'?'生成的视频':'生成的照片')+callMediaHTML(a)+'</div>').join('')}</div>${c.video&&!c.live&&!c.cancel&&!c.miss&&!c.declined?'<div class="vc-cf"><button type="button" data-vc-image>生成照片</button><button type="button" data-vc-video>生成视频</button></div>':''}<div class="vc-cf"><button type="button" data-x>关闭</button><button type="button" class="pri" data-redial>${c.miss||c.declined||c.cancel?'回拨':'再打一次'}</button></div></div>`;
+ r.innerHTML=`<div class="vc-card"><div class="vc-ch"><b>${esc(info.t)}</b><small>${esc(when)} · ${c.miss||c.declined||c.cancel?'未接通':fmtD(durOf(m))}</small></div><div class="vc-cb">${ls.length?ls.map(l=>`<div class="vc-rl ${l.r==='u'?'me':''}"><b>${esc(l.r==='u'?meName():nm)}</b>${esc(l.c)}${l.tr?`<div class="vc-rtr">${esc(l.tr)}</div>`:''}${callMediaHTML(l)}</div>`).join(''):'<div class="vc-empty">没有文字记录</div>'}${(c.assets||[]).map(a=>'<div class="vc-rl">'+(a.kind==='video'?'生成的视频':'生成的照片')+callMediaHTML(a)+'</div>').join('')}</div><div class="vc-cf"><button type="button" data-x>关闭</button><button type="button" class="pri" data-redial>${c.miss||c.declined||c.cancel?'回拨':'再打一次'}</button></div></div>`;
  r.classList.add('on');
  loadRecordMedia(r);
  const close=()=>{r.classList.remove('on');clearRecordMedia()};
- r.onclick=e=>{if(e.target===r||e.target.closest('[data-x]'))close();else if(e.target.closest('[data-redial]')){close();start(pid,!!c.video)}else if(e.target.closest('[data-vc-image]')){close();iosSheet({title:'选择照片主体',items:[{label:'角色',run:()=>generateCallAsset(m,pid,'image','role')},{label:'我',run:()=>generateCallAsset(m,pid,'image','user')},{label:'我与角色同框',run:()=>generateCallAsset(m,pid,'image','both')}]})}else if(e.target.closest('[data-vc-video]')){close();generateCallAsset(m,pid,'video','both')}};
+ r.onclick=e=>{if(e.target===r||e.target.closest('[data-x]'))close();else if(e.target.closest('[data-redial]')){close();if(c.video)prepareVideoCall(pid);else start(pid)}};
 }
 
 /* 钩子：气泡渲染 / 发给 AI 的上下文 */
@@ -7919,7 +7932,7 @@ window.__callApplyAI=function(pid,data){
  const pm=Q('#pm-call'),tg=Q('#pm-calltog');
  const lab=()=>{if(tg)tg.textContent='对方来电：'+(CC(cur).callOff?'关':'开')};
  if(pm)pm.onclick=()=>{Q('#pm').classList.remove('on');start(cur)};
- if(pm){const v=document.createElement('button');v.type='button';v.textContent='视频通话';v.onclick=()=>{Q('#pm').classList.remove('on');start(cur,true)};pm.after(v)}
+ if(pm){const v=document.createElement('button');v.type='button';v.textContent='视频通话';v.onclick=()=>{Q('#pm').classList.remove('on');prepareVideoCall(cur)};pm.after(v)}
  if(tg)tg.onclick=()=>{const cc=CC(cur);cc.callOff=!cc.callOff;save();lab();toast(cc.callOff?'已关闭对方主动来电':'已允许对方主动来电')};
  const plus=Q('#plus');if(plus)plus.addEventListener('click',lab);
 })();
@@ -13965,10 +13978,11 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 #vcui.mio-video-call .vc-grid{row-gap:9px;padding:6px 26px 14px}
 #vcui.mio-video-call .vc-b button{width:clamp(48px,14vw,64px)}
 #vcui .mio-vc-peer{display:grid;place-items:center;width:100%;height:100%;overflow:hidden;font-size:32px;color:#fff}
-#vcui .mio-vc-peer img{width:100%;height:100%;object-fit:contain}
+#vcui .mio-vc-peer img,#vcui .mio-vc-peer video{width:100%;height:100%;object-fit:contain;margin:0}
 #vcui .mio-vc-self{position:absolute;right:8px;top:8px;width:62px;height:72px;border-radius:10px;overflow:hidden;background:#3b3b40;display:grid;place-items:center;border:1px solid #ffffff33}
-#vcui .mio-vc-self img{width:100%;height:100%;object-fit:cover}
-#vcui #mio-vc-upload{position:absolute;left:8px;bottom:24px;border-radius:13px;background:#222c;color:white;padding:7px 10px;font-size:12px;border:1px solid #ffffff33}
+#vcui .mio-vc-self img,#vcui .mio-vc-self video{width:100%;height:100%;object-fit:cover;margin:0}
+#vcui .mio-vc-actions{position:absolute;left:8px;bottom:24px;display:flex;gap:6px}
+#vcui .mio-vc-actions button{border-radius:13px;background:#222c;color:white;padding:7px 10px;font-size:12px;border:1px solid #ffffff33}
 #vcui .mio-vc-stage small{position:absolute;left:8px;bottom:4px;color:#ddd;font-size:10px}
 .mio-vc-img{display:block;max-width:100%;max-height:140px;object-fit:contain;border-radius:10px;margin-top:5px}
 .mio-vc-record-img,.mio-vc-record-video{display:block;width:100%;max-height:240px;object-fit:contain;margin:6px 0;border-radius:10px;background:var(--p)}
