@@ -1,9 +1,10 @@
 /* MioWatery human contacts. No AI prompts, keys, or local roleplay records leave this module. */
-(() => {
-  'use strict';
+window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEditor,pickWall,mioReadVisionFile}) => {
+  if(window.mioOnlineOpen)return;
+  const S=new Proxy({}, {get:(_,k)=>getState()[k]});
   const DEFAULT = 'https://mio-online-production.up.railway.app';
   const $n = id => document.getElementById(id);
-  const shown = name => stack.at(-1) === name;
+  const shown = name => getStack().at(-1) === name;
   const key = () => 'mio-online-account:' + S.activeUserProfile;
   const local = () => {try{return JSON.parse(localStorage.getItem(key())||'null')}catch{return null}};
   const prefsKey = peer => 'mio-online-style:'+ S.activeUserProfile+':'+peer;
@@ -70,4 +71,4 @@
   window.mioOnlineOpen=()=>go('mio-online');
   window.mioOnlineLeave=()=>{style.textContent=''};
   setInterval(()=>{if(document.hidden)return;if(shown('mio-online-chat'))pollChat();else{if(style.textContent)style.textContent='';if(shown('mio-online'))refreshList()}},2500);
-})();
+};
