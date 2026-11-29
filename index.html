@@ -3080,6 +3080,12 @@ setTimeout(function(){finish(false)},7600);
   </div>
 </section>
 
+<section class="view" id="v-mio-group">
+  <div class="bar"><button class="bk" data-back>‹</button><h2 id="gc-title"></h2><button id="gc-options" type="button">群设置</button></div>
+  <div id="gc-msgs"></div>
+  <div id="gc-inp"><button id="gc-plus" type="button" aria-label="群聊选项">+</button><div class="ib"><textarea id="gc-ta" rows="1" placeholder="输入一条信息"></textarea><button id="gc-send" type="button" aria-label="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div></div>
+</section>
+
 <section class="view" id="v-personas">
   <div class="ctc-wrap">
     <div class="ctc-top"><button class="ctc-bk" data-back aria-label="返回"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2>联系人</h2></div>
@@ -3406,6 +3412,49 @@ function ofRender(){
 function ofBody(){const o=ofS(),p=P(o.char);if(!p||!ofD()){$('#of-body').innerHTML='<p class="of-empty">先点右上角的头像，选择一个角色</p>';return}o.tab==='fan'?ofFanView():ofMainView()}
 function ofNameHtml(me,p){const nm=esc(me?(S.me.name||'我'):(p.name||''));return me?`<span>${nm}</span><i class="of-na">${av(S.me)}</i>`:`<i class="of-na">${av(p)}</i><span>${nm}</span>`}
 function ofMsgHtml(m,i){const me=m.role==='user',p=P(ofS().char)||{};return `<div class="of-m ${me?'me':'ta'}" data-i="${i}"><div class="of-n">${ofNameHtml(me,p)}</div><div class="of-b">${me?ofFmt(m.content||'').replace(/\n/g,'<br>'):ofRich(m.content)}</div></div>`}
+const mioOriginalOfMsgHtml=ofMsgHtml;
+ofMsgHtml=function(m,i){
+ const html=mioOriginalOfMsgHtml(m,i),images=[...(m.image?[{src:m.image,prompt:'用户发送的图片'}]:[]),...(m.art||[])].filter(x=>x&&mioImageSafe(x.src));
+ return images.length?html.replace(/<\/div><\/div>$/,images.map(x=>`<img class="of-scene-art" src="${esc(x.src)}" alt="${esc(x.prompt||'线下插画')}" loading="lazy">`).join('')+'</div></div>'):html;
+};
+function mioImageSafe(url){return /^(https?:\/\/|data:image\/(?:png|jpeg|jpg|webp|gif);base64,)/i.test(String(url||''))}
+// Standard OpenAI-compatible multimodal input. Retain the latest three images only.
+function mioVisionContent(text,msgs){
+ const images=msgs.filter(m=>mioImageSafe(m.image)).slice(-3);
+ if(!images.length)return text;
+ return [{type:'text',text:text+'\n以下是最近收到的图片，按发送顺序排列。请依据实际画面回应，不确定的细节不要猜测。'},...images.flatMap((m,i)=>[{type:'text',text:'图片 '+(i+1)+(m.content?'：'+m.content:'')},{type:'image_url',image_url:{url:m.image}}])];
+}
+async function mioReadVisionFile(file){
+ if(!file||!/^image\/(png|jpe?g|webp|gif|heic|heif)$/i.test(file.type))throw new Error('请选择 PNG、JPEG、WebP、GIF 或手机照片');
+ if(file.size>25*1024*1024)throw new Error('图片太大，请选择 25 MB 以内的照片');
+ const src=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>no(new Error('图片读取失败'));fr.readAsDataURL(file)});
+ const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('浏览器无法读取此图片，请转换成 JPG 或 PNG'));i.src=src});
+ const scale=Math.min(1,1600/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(img.width*scale));cv.height=Math.max(1,Math.round(img.height*scale));const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(img,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.88);
+}
+function mioPickVision(onFile){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;try{onFile(await mioReadVisionFile(f))}catch(e){toast(e.message)}};i.click()}
+const mioOfImageJobs=new Set();
+async function mioOfImage(){
+ const p=P(ofS().char),d=ofD();if(!p||!d||!d.msgs.length)return toast('先开始一段线下剧情');
+ if(OF.busy||mioOfImageJobs.has(d))return toast('正在生成，请稍等');
+ const msg=d.msgs[d.msgs.length-1],scene=d.msgs.slice(-8).map(m=>ofZh(m.content)).join('\n').slice(-4800);
+ const text=await askText('生成线下插画','补充画面要求（留空自动根据当前剧情生成）');
+ if(text===null||OF.busy||mioOfImageJobs.has(d)||ofD()!==d||!d.msgs.includes(msg))return;
+ mioOfImageJobs.add(d);mioOfImageState();toast('正在生成线下插画…');
+ try{
+  const nv=(S.cfg.imageProvider||'gpt')==='novelai';
+  const cfg=chatCfg(p.id)||S.cfg;
+  let prompt=text.trim();
+  if(cfg.key)prompt=await ask([{role:'system',content:'你是插画提示词助手。根据角色外貌和剧情生成一幅安全的非露骨画面。只输出'+(nv?'英文 Danbooru 逗号标签':'简洁的英文画面描述')+'，不要解释或添加人物原本没有的特征。'},{role:'user',content:'角色：'+p.name+'\n'+String(p.prompt||'').slice(0,3500)+'\n剧情：'+scene+'\n画面要求：'+prompt}],null,undefined,cfg);
+  else if(!prompt)throw new Error('请填写聊天 API 或输入画面描述');
+  let src=await generateImage(prompt,{pid:p.id});
+  if(!mioImageSafe(src))throw new Error('不支持的图片格式');
+  if(/^https?:\/\//i.test(src)){try{const r=await fetch(src);if(r.ok){const blob=await r.blob();if(/^image\/(png|jpeg|webp|gif)$/.test(blob.type))src=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(blob)})}}catch(_){}}
+  (msg.art||(msg.art=[])).push({src,prompt,t:Date.now()});
+  await save();toast('线下插画已生成');
+ }catch(e){toast('生图失败：'+e.message)}
+ finally{mioOfImageJobs.delete(d);if($('#v-offline').classList.contains('on')&&ofD()===d&&ofS().tab!=='fan')ofMainView()}
+}
+function mioOfImageState(){const b=$('#of-image');if(b){b.disabled=mioOfImageJobs.has(ofD());b.textContent=b.disabled?'生图中…':'生图'}}
 function ofMainView(){
   const d=ofD(),box=$('#of-body');
   box.innerHTML=`<div class="of-list" id="of-list">${d.msgs.length?d.msgs.map(ofMsgHtml).join(''):'<p class="of-empty">线下场景还没开始。<br>写下你的动作或第一句话，或直接点发送，让 TA 先开场。</p>'}</div><div class="of-bar"><button id="of-re" type="button">重回</button><button id="of-cont" type="button">继续</button><button id="of-memb" type="button">记忆 ${d.mem.length}</button><button id="of-scn" type="button">第${d.sceneNo+1}幕</button><button id="of-set" type="button">设置</button></div><div class="of-in"><textarea id="of-ta" rows="1" placeholder="写下你的动作或对白…"></textarea><button id="of-send" type="button">${OF.busy&&OF.kind==='main'?'终止':'发送'}</button></div>`;
@@ -3416,6 +3465,16 @@ function ofMainView(){
   l.onclick=e=>{const m=e.target.closest('.of-m[data-i]');if(!m||OF.busy)return;const i=+m.dataset.i;iosSheet({title:'这条消息',items:[{label:'复制',run:()=>ofCopy(ofZh(d.msgs[i].content))},...(d.msgs[i].role==='assistant'?[{label:'重回',run:()=>ofRedoDlg(i)}]:[]),{label:'删除',red:true,run:()=>{d.msgs.splice(i,1);save();ofRender()}}]})};
 }
 function ofStop(){if(OF.ctl){OF.stopped=1;OF.ctl.abort()}}
+const mioOriginalOfMainView=ofMainView;
+ofMainView=function(){
+ mioOriginalOfMainView();
+ const b=document.createElement('button');b.id='of-image';b.type='button';b.onclick=mioOfImage;
+ const bar=$('#of-set')?.parentElement;if(bar)bar.insertBefore(b,$('#of-set'));
+ const v=document.createElement('button');v.type='button';v.textContent='识图';v.disabled=!!OF.busy;
+ v.onclick=()=>{if(OF.busy)return;const d=ofD(),owner=S.activeUserProfile,caption=$('#of-ta').value.trim();mioPickVision(image=>{if(OF.busy||owner!==S.activeUserProfile||ofD()!==d||stack[stack.length-1]!=='offline')return toast('场景已切换，请重新选择图片');d.msgs.push({role:'user',content:caption||'（给你看这张图片）',image,t:Date.now()});$('#of-ta').value='';save();ofGen('reply')})};
+ if(bar)bar.insertBefore(v,$('#of-set'));
+ mioOfImageState();
+};
 function ofSend(){if(OF.busy){if(OF.kind==='main'&&OF.ctl)ofStop();else toast('番外正在生成中，请稍等');return}const d=ofD(),ta=$('#of-ta');if(!d)return;const t=(ta&&ta.value||'').trim();if(t){d.msgs.push({role:'user',content:t,t:Date.now()});ta.value='';save()}ofGen('reply')}
 function ofSys(p){
   const online=(S.chats[p.id]||[]).slice(-14).map(m=>(m.t?'['+tsAI(m.t)+'] ':'')+(m.role==='user'?(S.me.name||'用户'):p.name)+'：'+qc(m)).join('\n');
@@ -3441,7 +3500,8 @@ async function ofGen(mode,note,idx){
     else if(hist[0].role==='assistant')hist.unshift({role:'user',content:'（线下场景开始）'});
     if(hist[hist.length-1].role==='assistant')hist.push({role:'user',content:mode==='cont'?'（请紧接上文继续往下写，不要重复已有内容，不要总结，不要重新开头。）':'（请继续推进这一幕。）'});
     if(note){const tip='（重回要求：上一版回复已丢弃，请重新写这一轮。上一版的问题与改进方向：'+note+'。请保持人设与剧情连贯，不要提及这条说明。）';hist[hist.length-1].content+='\n\n'+tip}
-    const out=ofScrub(String(await ask([{role:'system',content:ofSys(p)},...hist],t=>{OF.lt=base?base+sep+t:t;draw(OF.lt)},undefined,undefined,OF.ctl.signal)||'').trim());
+    const latest=hist[hist.length-1];latest.content=mioVisionContent(latest.content,d.msgs.slice(-12).filter(m=>m.role==='user'));
+    const out=ofScrub(String(await ask([{role:'system',content:ofSys(p)},...hist],t=>{OF.lt=base?base+sep+t:t;draw(OF.lt)},undefined,chatCfg(p.id)||undefined,OF.ctl.signal)||'').trim());
     if(!out)throw new Error('模型没有返回内容');
     if(base){const l=d.msgs[d.msgs.length-1];l.content=base+sep+out}else d.msgs.push({role:'assistant',content:out,t:Date.now()});
     save();
@@ -5380,6 +5440,7 @@ async function linksPrefetch(h){
 }
 const R={iff:()=>iffRender(),mcp:()=>mcpRender(),preset:()=>prRender(),offline:()=>ofRender(),msgs:()=>msgRender(),couple:()=>cpRender(),coread:()=>crRender(),crread:()=>crReadRender(),music:()=>msRender(),wallet:()=>wlRender(),life:()=>lifeRender(),home:rHome,app:rApp,prof:rProf,chat:draw,deco:rDeco,cset:rCset,css:rCss,personas:rPersonas,worlds:rWorlds,settings:rSettings,roleprompt:rSettings,diary:rDiary,stickers:rProfileStickers,postdetail:rPostDetail,rolephones:rolePhoneRender,desktopcustom:renderDesktopCustomizer};
 function go(v,push=true){if(v==='chat'&&!P(cur))return;if(v==='chat')S.cfg.lastChat=cur;if(v==='settings'&&stack[stack.length-1]!=='settings')settingsPage='main';if(v!=='chat')$('#ucss').textContent='';if(v!=='offline'){const oe=document.getElementById('ofcss');if(oe)oe.textContent=''}
+  if(v!=='mio-group'){const gs=$('#mio-group-theme'),gb=$('#mio-group-base');if(gs)gs.textContent='';if(gb)gb.disabled=true}
   $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));if(push)stack.push(v);R[v]()}
 function back(){if(stack[stack.length-1]==='cset'&&csetPage==='memory'){csetPage='main';rCset();return}if(stack[stack.length-1]==='settings'&&settingsPage!=='main'){settingsPage='main';rSettings();return}stack.pop();go(stack[stack.length-1]||'home',false)}
 document.addEventListener('click',e=>{
@@ -5629,6 +5690,7 @@ function rApp(){
     renderFeedHome(b);
   }else {$('#v-app').classList.remove('feed-mode');b.innerHTML=profHTML('me');bindEmbeddedProfile()}
   if(T!==2)$('#v-app').classList.remove('feed-mode');
+  if(T===0){const a=document.createElement('button');a.type='button';a.textContent='群聊';a.onclick=mioGroupList;$('#aact').prepend(a)}
 }
 function feedIcon(name){
   const paths={back:'<path d="m15 18-6-6 6-6"/>',phone:'<path d="M5 3.8 8.3 3l2.1 4.8-2 1.7a15 15 0 006.1 6.1l1.7-2 4.8 2.1-.8 3.3a2 2 0 01-2 1.5C10.1 20.5 3.5 13.9 3.5 5.8A2 2 0 015 3.8Z"/>',more:'<circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/>',user:'<circle cx="12" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M4 21c.5-4.5 3.4-7 8-7s7.5 2.5 8 7" fill="currentColor" stroke="none"/>',comment:'<path d="M4 5h16v12H9l-5 3z"/>',gear:'<path d="M9.65 3.2h4.7l.55 2.2c.65.2 1.25.55 1.8 1l2.1-.7 2.35 4.05-1.65 1.55c.1.65.1 1.3 0 1.95l1.65 1.55-2.35 4.05-2.1-.7c-.55.45-1.15.8-1.8 1l-.55 2.2h-4.7l-.55-2.2c-.65-.2-1.25-.55-1.8-1l-2.1.7-2.35-4.05 1.65-1.55a6.4 6.4 0 0 1 0-1.95L2.85 9.75 5.2 5.7l2.1.7c.55-.45 1.15-.8 1.8-1Z"/><circle cx="12" cy="12.25" r="3.05"/>',sticker:'<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><path d="M8 15c2 2 6 2 8 0"/>'};
@@ -6369,7 +6431,7 @@ $('#ta').addEventListener('input',e=>{e.target.style.height='auto';e.target.styl
 $('#ta').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
 $('#send').onclick=()=>$('#ta').value.trim()?send():reply();
 $('#pm-image').onclick=()=>$('#chat-image-file').click();
-$('#chat-image-file').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;if(!f.type.startsWith('image/'))return toast('请选择图片文件');try{const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(f)});S.chats[cur]=S.chats[cur]||[];S.chats[cur].push({role:'user',content:$('#ta').value.trim(),image:data,t:Date.now()});$('#ta').value='';save();draw();toast('图片已发送');}catch(err){toast('图片读取失败')}};
+$('#chat-image-file').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||busy||!P(cur)||P(cur).blocked)return;const id=cur,owner=S.activeUserProfile,caption=$('#ta').value.trim();try{const data=await mioReadVisionFile(f);if(id!==cur||owner!==S.activeUserProfile||stack[stack.length-1]!=='chat'||busy)return toast('聊天已切换，请重新选择图片');S.chats[id]=S.chats[id]||[];S.chats[id].push({role:'user',content:caption,image:data,t:Date.now(),...takeQuote()});$('#ta').value='';save();draw();toast('图片已发送，点击 AI 回复即可识图');}catch(err){toast(err.message)}};
 function send(){
   const ta=$('#ta'),t=ta.value.trim();if(!t||busy)return;
   if(P(cur).blocked)return toast('已拉黑，请先解除拉黑');
@@ -7250,7 +7312,7 @@ function syncChrome(){
  if(!c){
   const v=document.querySelector('.view.on'),el=(v&&v.querySelector('.wx,.nt,.ph,.mu,.zy,.ms'))||v||document.body;
   c=xsjHex(getComputedStyle(el).backgroundColor)||xsjHex(getComputedStyle(document.body).backgroundColor)||'#ffffff';
-  if(v&&v.id==='v-chat'){const bc=xsjBarColor(v);if(bc)c=bc}
+  if(v&&(v.id==='v-chat'||v.id==='v-mio-group')){const bc=xsjBarColor(v);if(bc)c=bc}
  }
  const m=document.getElementById('theme-color');if(m&&m.getAttribute('content')!==c)m.setAttribute('content',c);
  document.documentElement.style.backgroundColor=c;
@@ -7260,25 +7322,38 @@ function syncChrome(){
 ['pageshow','visibilitychange'].forEach(n=>addEventListener(n,()=>requestAnimationFrame(syncChrome)));
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',syncChrome)}catch(e){}
 syncChrome();
-let kaA=null,kaArt_='',kaHook=false;
+let kaA=null,kaArt_='',kaHook=false,kaWake=null,kaWakePending=false,kaStarting=false;
+function kaStatus(){const el=$('#mio-ka-status');if(el)el.textContent=!S.cfg.keepAlive?'保活未开启':(kaA&&!kaA.paused?'静音后台播放已启动':(typeof MS!=='undefined'&&MS&&MS.playing?'音乐播放中，保活暂停':'等待浏览器允许播放，请轻触页面'))+(kaWake&&!kaWake.released?' · 前台屏幕唤醒已启用':'')+'。iOS 锁屏、后台、系统回收时仍可能暂停。'}
+async function kaScreen(on){
+ if(!on||document.hidden){if(kaWake){const old=kaWake;kaWake=null;try{await old.release()}catch(_){}}kaStatus();return}
+ if(!navigator.wakeLock||kaWake||kaWakePending)return;
+ kaWakePending=true;
+ try{const l=await navigator.wakeLock.request('screen');if(!S.cfg.keepAlive||document.hidden){await l.release();return}kaWake=l;l.addEventListener('release',()=>{if(kaWake===l)kaWake=null;kaStatus()})}catch(_){}finally{kaWakePending=false;kaStatus()}
+}
 function kaWav(){const sr=8000,n=sr*2,buf=new ArrayBuffer(44+n),v=new DataView(buf),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128+(i%400<2?1:0));return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))}
 function kaArtMake(){try{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#111';x.fillRect(0,0,256,256);x.fillStyle='#fff';x.font='bold 64px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('Mio',128,128);return c.toDataURL('image/png')}catch(e){return''}}
 function kaMeta(title,artist){try{if(!('mediaSession' in navigator))return;if(typeof MS!=='undefined'&&MS&&MS.playing)return;navigator.mediaSession.metadata=new MediaMetadata({title:title||'Mio水汪汪',artist:artist||'保持在线中',album:'Mio水汪汪',artwork:kaArt_?[{src:kaArt_,sizes:'256x256',type:'image/png'}]:[]});navigator.mediaSession.playbackState='playing'}catch(e){}}
 async function keepAlive(on){
+ kaScreen(on);
  if(on){
+  if(kaStarting||(typeof MS!=='undefined'&&MS&&MS.playing)){kaStatus();return}
+  kaStarting=true;
   try{
    if(!kaA){kaA=new Audio(kaWav());kaA.loop=true;kaA.preload='auto';kaA.setAttribute('playsinline','')}
    if(!kaArt_)kaArt_=kaArtMake();
    if(kaA.paused)await kaA.play();
+   if(!S.cfg.keepAlive||!kaA)return;
+   if(typeof MS!=='undefined'&&MS&&MS.playing){kaA.pause();return}
    kaMeta();
    if(!kaHook){kaHook=true;try{MSA.addEventListener('pause',()=>setTimeout(()=>{if(S.cfg.keepAlive&&kaA&&!(MS&&MS.playing)){if(kaA.paused)kaA.play().catch(()=>{});kaMeta()}},400))}catch(e){}}
-  }catch(e){}
+  }catch(e){}finally{kaStarting=false;kaStatus()}
  }else{
-  try{kaA&&kaA.pause()}catch(e){}kaA=null;
+  try{if(kaA){kaA.pause();URL.revokeObjectURL(kaA.src);kaA.removeAttribute('src');kaA.load()}}catch(e){}kaA=null;kaStatus();
   try{if(!(typeof MS!=='undefined'&&MS&&MS.playing)&&'mediaSession' in navigator){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none'}}catch(e){}
  }
 }
-document.addEventListener('visibilitychange',()=>{if(S.cfg.keepAlive&&!document.hidden)keepAlive(true)});
+document.addEventListener('visibilitychange',()=>{if(S.cfg.keepAlive&&!document.hidden)keepAlive(true);else if(document.hidden)kaScreen(false)});
+addEventListener('pageshow',()=>{if(S.cfg.keepAlive)keepAlive(true)});
 document.addEventListener('pointerdown',()=>{if(S.cfg.keepAlive&&(!kaA||kaA.paused))keepAlive(true)},{passive:true});
 let unreadN=0;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){unreadN=0;try{const r=navigator.clearAppBadge&&navigator.clearAppBadge();r&&r.catch&&r.catch(()=>{})}catch(e){}document.title='Mio水汪汪'}});
@@ -7742,6 +7817,7 @@ mount();
 function sysInit(){
  const ka=$('#c-keepalive'),nt=$('#c-notify'),st=$('#notify-status');if(!ka)return;
  ka.checked=!!S.cfg.keepAlive;ka.onchange=()=>{S.cfg.keepAlive=ka.checked;save();keepAlive(ka.checked)};
+ if(!$('#mio-ka-status')){const st=document.createElement('p');st.className='note';st.id='mio-ka-status';ka.closest('.card').appendChild(st)}kaStatus();
  nt.checked=S.cfg.notifyPopup!==false;nt.onchange=()=>{S.cfg.notifyPopup=nt.checked;save()};
  const show=()=>{st.textContent='系统通知权限：'+(('Notification' in window)?({granted:'已允许',denied:'已拒绝（需在系统设置里改）',default:'未设置'})[Notification.permission]:'当前浏览器不支持')+'。iOS 需先「添加到主屏幕」，且不保证后台一定送达。';try{navigator.serviceWorker.getRegistration().then(r=>{st.textContent+=' Service Worker：'+(r?'已就绪':'未注册（需 https 且已上传 sw.js）')}).catch(()=>{st.textContent+=' Service Worker：不可用（需要 https）'})}catch(e){st.textContent+=' Service Worker：不支持'}};show();
  $('#notify-perm').onclick=async()=>{if(!('Notification' in window))return toast('当前浏览器不支持系统通知');try{await Notification.requestPermission()}catch(e){}show()};
@@ -8364,8 +8440,8 @@ async function msLinkImport(){
 }
 const msImport=()=>msSheetW([{label:'从文件导入',run:msFilePick},{label:'从链接导入',run:msLinkImport},{label:'取消'}]);
 const msLibMore=()=>msSheetW([{label:'QQ 音乐连接',run:msQQSetup},{label:'从文件导入',run:msFilePick},{label:'从链接导入',run:msLinkImport},{label:'清空资料库',danger:1,run:async()=>{if(!(await msConfirm('清空资料库？','导入的文件也会一起删除。')))return;msM().lib.forEach(o=>{if(o.src==='file')msDel(o.fileKey).catch(()=>{})});msM().lib=[];save();MS.sub=null;msRender()}},{label:'取消'}]);
-MSA.addEventListener('play',()=>{MS.playing=true;msRender()});
-MSA.addEventListener('pause',()=>{MS.playing=false;msRender()});
+MSA.addEventListener('play',()=>{MS.playing=true;if(kaA)kaA.pause();kaStatus();msRender()});
+MSA.addEventListener('pause',()=>{MS.playing=false;if(S.cfg.keepAlive)keepAlive(true);msRender()});
 MSA.addEventListener('ended',()=>{if(MS.unlocking)return;msNext(1,true)});
 MSA.addEventListener('error',async()=>{
  if(!MSA.src||MS.unlocking||MSA.src===MS_SILENT)return;
@@ -11304,6 +11380,112 @@ async function xrPlazaDetail(it){const wrap=$('#v-repo .of-wrap');if(!wrap)retur
  const rp=g('#xp-r');if(rp)rp.onclick=async()=>{const why=await xrAsk('举报原因',[['违规或不适内容','违规或不适内容'],['抄袭 / 冒名','抄袭或冒名'],['垃圾信息','垃圾信息'],['其他','其他']]);if(!why)return;
   try{await xrApi('/api/works/'+it.id+'/report',xrJsonOpt('POST',{reason:why}));toast('已举报，谢谢。多人举报后作品会被自动隐藏',3600);rp.remove()}catch(e){toast('举报失败：'+e.message,4200)}};
 }
+/* MioWatery2631 · 本地多角色群聊 */
+const mioGroups=()=>((S.groupsByUser||(S.groupsByUser={}))[S.activeUserProfile]||((S.groupsByUser[S.activeUserProfile]=[])));
+let mioGroupId='',mioGroupCssReady=false;
+const mioGroupJobs=new Map();
+const mioGroup=()=>mioGroups().find(g=>g.id===mioGroupId);
+const mioMembers=g=>momentBound().filter(p=>(g.members||[]).includes(p.id));
+const mioChatCssMap={'v-chat':'v-mio-group','msgs':'gc-msgs','inp':'gc-inp','ta':'gc-ta','send':'gc-send','plus':'gc-plus','ctitle':'gc-title','cmn':'gc-options'};
+const mioChatCssRe=/#(v-chat|msgs|inp|ta|send|plus|ctitle|cmn)(?![\w-])/g;
+function mioChatCss(css){return String(css||'').replace(mioChatCssRe,(_,id)=>'#'+mioChatCssMap[id])}
+function mioGroupBaseStyles(){
+ if(mioGroupCssReady){$('#mio-group-base').disabled=false;return}
+ const copy=rules=>Array.from(rules||[]).map(rule=>{
+  if(rule.selectorText)return mioChatCss(rule.selectorText)!==rule.selectorText?mioChatCss(rule.selectorText)+'{'+rule.style.cssText+'}':'';
+  if(rule.cssRules){const body=copy(rule.cssRules);return body?rule.cssText.slice(0,rule.cssText.indexOf('{'))+'{'+body+'}':''}
+  return '';
+ }).join('\n');
+ let css='';for(const sh of document.styleSheets){if(sh.ownerNode&&sh.ownerNode.id==='ucss')continue;try{css+=copy(sh.cssRules)+'\n'}catch(_){}}
+ const st=document.createElement('style');st.id='mio-group-base';st.textContent=css;document.head.appendChild(st);
+ mioGroupCssReady=true;
+}
+function mioGroupOpen(g){mioGroupId=g.id;if(stack[stack.length-1]==='mio-group')mioGroupRender();else go('mio-group')}
+function mioGroupList(){iosSheet({title:'群聊',items:[{label:'＋ 新建群聊',run:()=>mioGroupEdit()},...mioGroups().map(g=>({label:g.name+'（'+mioMembers(g).length+' 位角色）',run:()=>mioGroupOpen(g)}))]})}
+function mioGroupEdit(g){
+ if(g&&mioGroupJobs.has(g.id))return toast('群聊正在回复，请稍等');
+ const pool=momentBound();if(pool.length<2)return toast('请先添加至少两个当前账号的联系人');
+ const selected=new Set(g?g.members:[]),mask=document.createElement('div');mask.className='ios-mask';
+ mask.innerHTML=`<div class="ios-sh"><div class="ios-card"><div class="ios-t">${g?'编辑群聊':'新建群聊'}</div><input class="mio-g-name" maxlength="40" placeholder="群聊名称" value="${esc(g?g.name:'')}"><div class="mio-g-pick">${pool.map(p=>`<label class="ios-r acc"><span class="ctc-av">${av(p)}</span><span class="ios-n">${esc(p.name)}</span><input type="checkbox" value="${esc(p.id)}" ${selected.has(p.id)?'checked':''}></label>`).join('')}</div></div><div class="ios-card"><button type="button" class="ios-r bold" data-g-save>保存</button><button type="button" class="ios-r" data-g-cancel>取消</button></div></div>`;
+ const owner=S.activeUserProfile;
+ mask.onclick=e=>{if(e.target===mask||e.target.closest('[data-g-cancel]'))mask.remove()};
+ mask.querySelector('[data-g-save]').onclick=()=>{
+  if(owner!==S.activeUserProfile){mask.remove();return toast('账号已切换')}
+  const ids=[...mask.querySelectorAll('input[type=checkbox]:checked')].map(e=>e.value).filter(id=>momentBound().some(p=>p.id===id));
+  if(ids.length<2)return toast('至少选择两个角色');
+  if(ids.length>8)return toast('最多选择八个角色');
+  const name=mask.querySelector('.mio-g-name').value.trim()||ids.map(id=>P(id).name).join('、').slice(0,40);
+  if(g){g.name=name;g.members=ids}else{g={id:'g-'+uid()+Date.now().toString(36),name,members:ids,msgs:[],css:'',wall:'',fontSize:14};mioGroups().unshift(g)}
+  save();mask.remove();mioGroupOpen(g);
+ };
+ document.body.appendChild(mask);
+}
+function mioGroupOptions(g){iosSheet({title:g.name,items:[
+ {label:'群成员 / 群名称',run:()=>mioGroupEdit(g)},
+ {label:'聊天美化',run:()=>iosSheet({title:'选择原有聊天主题',items:[{label:'系统默认',run:()=>{g.css='';save();mioGroupRender()}},...(S.themes||[]).map(t=>({label:t.name||'未命名',run:()=>{g.css=t.id;save();mioGroupRender()}}))]})},
+ {label:'聊天壁纸',run:()=>pickWall(src=>{g.wall=src;save();mioGroupRender()})},
+ {label:'恢复默认壁纸',run:()=>{g.wall='';save();mioGroupRender()}},
+ {label:'删除群聊',red:true,run:()=>{if(mioGroupJobs.has(g.id))return toast('请等待回复结束');if(!confirm('确定删除此群聊和群聊记录？单聊不受影响。'))return;const a=mioGroups();a.splice(a.indexOf(g),1);save();back()}}
+]})}
+function mioGroupRender(){
+ const g=mioGroup();if(!g)return back();
+ mioGroupBaseStyles();
+ const root=$('#v-mio-group'),box=$('#gc-msgs'),job=mioGroupJobs.get(g.id);
+ const theme=(S.themes||[]).find(t=>t.id===g.css),wall=g.wall||S.chatWall||'';
+ let st=$('#mio-group-theme');if(!st){st=document.createElement('style');st.id='mio-group-theme';document.head.appendChild(st)}
+ st.textContent=theme?mioChatCss(theme.css):'';
+ root.style.backgroundImage=wall?'url("'+String(wall).replace(/"/g,'%22')+'")':'';root.style.backgroundSize='cover';root.style.backgroundPosition='center';root.classList.toggle('has-wall',!!wall);
+ box.style.setProperty('--chat-font-size',(Number(g.fontSize)||14)+'px');
+ $('#gc-title').textContent=job?job.name+' 正在输入…':g.name+' ('+(mioMembers(g).length+1)+')';
+ box.innerHTML='';
+ const count=g.showN||150;
+ if(g.msgs.length>count){const more=document.createElement('button');more.type='button';more.className='msg-more';more.textContent='查看更早的消息（还有 '+(g.msgs.length-count)+' 条）';more.onclick=()=>{g.showN=count+150;mioGroupRender();box.scrollTop=0};box.appendChild(more)}
+ let last=null;
+ for(const m of g.msgs.slice(-count)){
+  const me=m.pid==='me',p=me?S.me:(P(m.pid)||{name:m.name||'已移除角色'}),first=!last||last.pid!==m.pid||m.t-last.t>300000;
+  if(!last||new Date(last.t).toDateString()!==new Date(m.t).toDateString()){const d=document.createElement('div');d.className='dd';d.textContent=new Date(m.t).toLocaleDateString('zh-CN');box.appendChild(d)}
+  const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');
+  const avatar=document.createElement('div');avatar.className='av';avatar.innerHTML=av(p);
+  const col=document.createElement('div');col.className='col';if(!me&&first){const n=document.createElement('div');n.className='nm';n.textContent=p.name;col.appendChild(n)}
+  const bw=document.createElement('div');bw.className='bw';const b=document.createElement('div');b.className='m';b.textContent=m.content;
+  if(mioImageSafe(m.image)){b.classList.add('image-msg');b.textContent='';const img=document.createElement('img');img.src=m.image;img.alt='群聊图片';img.loading='lazy';img.className='mio-chat-image';b.appendChild(img);if(m.content){const caption=document.createElement('div');caption.textContent=m.content;b.appendChild(caption)}}
+  const tm=document.createElement('span');tm.className='tm';tm.textContent=hm(m.t);bw.append(b,tm);col.appendChild(bw);r.append(avatar,col);box.appendChild(r);last=m;
+ }
+ if(!g.msgs.length){const e=document.createElement('div');e.className='dd';e.textContent='群聊已创建，发条消息开始聊天';box.appendChild(e)}
+ $('#gc-send').disabled=!!job;$('#gc-options').onclick=()=>mioGroupOptions(g);
+ $('#gc-plus').onclick=()=>iosSheet({title:'群聊',items:[{label:'发送图片 / 识图',run:()=>{if(mioGroupJobs.has(g.id))return toast('群聊正在回复，请稍等');const owner=S.activeUserProfile;mioPickVision(image=>{if(owner!==S.activeUserProfile||mioGroup()!==g||stack[stack.length-1]!=='mio-group')return toast('群聊已切换，请重新选择图片');mioGroupSend(false,image)})}},{label:'邀请角色 / 群名称',run:()=>mioGroupEdit(g)},{label:'@ 指定角色',run:()=>iosSheet({title:'选择角色',items:mioMembers(g).map(p=>({label:p.name,av:av(p),run:()=>{$('#gc-ta').value+='@'+p.name+' ';$('#gc-ta').focus()}}))})},{label:'群成员继续聊天',run:()=>mioGroupSend(true)},{label:'所有群聊',run:mioGroupList}]});
+ box.scrollTop=box.scrollHeight;
+}
+async function mioGroupSend(continueOnly=false,image=''){
+ const g=mioGroup(),ta=$('#gc-ta');if(!g||mioGroupJobs.has(g.id))return;
+ const text=continueOnly?'':ta.value.trim();if(!continueOnly&&!text&&!image)return;if(image&&!mioImageSafe(image))return toast('图片格式不受支持');
+ const all=mioMembers(g);if(all.length<2)return toast('群聊至少需要两个有效角色');
+ const owner=S.activeUserProfile,mentioned=all.filter(p=>text.includes('@'+p.name)),offset=(g.turn||0)%all.length;
+ const speakers=mentioned.length?mentioned:[...all.slice(offset),...all.slice(0,offset)].slice(0,Math.min(3,all.length));
+ if(!speakers.every(p=>(chatCfg(p.id)||S.cfg).key))return toast('请先填写聊天 API Key');
+ if(!continueOnly){g.msgs.push({pid:'me',content:text,t:Date.now(),...(image?{image}:{})});ta.value='';save()}
+ const job={name:'群成员'};mioGroupJobs.set(g.id,job);
+ const render=()=>{if(S.activeUserProfile===owner&&mioGroupId===g.id&&stack[stack.length-1]==='mio-group')mioGroupRender()};
+ try{
+  for(const p of speakers){
+   if(S.activeUserProfile!==owner||!mioMembers(g).some(x=>x.id===p.id))break;
+   job.name=p.name;render();
+   const transcript=g.msgs.slice(-30).map(m=>(m.pid==='me'?S.me.name:(P(m.pid)||{}).name||m.name||'角色')+'：'+(m.image?'[图片] ':'')+m.content).join('\n');
+   const hist=g.msgs.slice(-8).map(m=>({role:m.pid==='me'?'user':'assistant',content:m.content,t:m.t}));
+   const sys=build(p,hist,false,{noTr:false})[0].content;
+   const reply=await ask([{role:'system',content:sys+'\n\n【多人群聊】本群成员：'+all.map(x=>x.name).join('、')+'。你只扮演「'+p.name+'」，不要代替其他成员发言，不要泄露单聊私密内容。自然接话，简短回复，只输出你自己的聊天文字。'},{role:'user',content:mioVisionContent('群聊最新消息：\n'+transcript+'\n请自然接话。',g.msgs.slice(-12).filter(m=>m.pid==='me'))}],null,undefined,chatCfg(p.id)||S.cfg);
+   if(S.activeUserProfile!==owner)break;
+   if(!reply.trim())continue;
+   g.msgs.push({pid:p.id,name:p.name,content:reply.trim(),t:Date.now()});save();render();
+  }
+  g.turn=(offset+speakers.length)%all.length;save();
+ }catch(e){toast('群聊回复失败：'+e.message)}
+ finally{mioGroupJobs.delete(g.id);render()}
+}
+R['mio-group']=mioGroupRender;
+$('#gc-send').onclick=()=>mioGroupSend();
+$('#gc-ta').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();mioGroupSend()}};
+{const b=document.createElement('button');b.type='button';b.textContent='群聊';b.onclick=mioGroupList;$('#pm').appendChild(b)}
 })();
 </script>
 
@@ -13544,6 +13726,17 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 .fv-blk span{display:block;font-size:13px;color:#8e8e93;margin-top:2px;overflow-wrap:anywhere}
 .fv-ov{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:grid;place-items:center}
 .fv-ov img{max-width:94vw;max-height:90vh;object-fit:contain}
+</style>
+<style id="mio-extension-ui">
+.of-scene-art{display:block;width:100%;max-height:480px;object-fit:contain;border-radius:12px;margin:10px 0 2px}
+.mio-chat-image{display:block;max-width:min(220px,50vw);max-height:320px;object-fit:contain;border-radius:12px}
+#of-image:disabled{opacity:.5}
+#of-image{white-space:nowrap}
+.mio-g-name{display:block;width:calc(100% - 24px);margin:0 12px 8px;padding:10px;border-radius:10px;background:var(--p);color:var(--ink)}
+.mio-g-pick{max-height:45vh;overflow-y:auto}
+.mio-g-pick .ios-r input{width:20px;height:20px;flex:none;margin-left:auto;accent-color:#007aff}
+#gc-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#gc-plus{font-size:25px}
 </style>
 </body>
 </html>
