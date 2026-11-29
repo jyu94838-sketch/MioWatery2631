@@ -8363,29 +8363,32 @@ async function msAutoQQ(force=false){
  if(login){if($('#v-music').classList.contains('on'))msQQLogin();else MS.qqAutoAttempted=false}
 }
 const msQQ=s=>({id:'qq'+s.mid,mid:s.mid,title:s.title,artist:s.artist,album:s.album||'',art:s.art||'',duration:s.duration||0,src:'qq',mediaMid:s.mediaMid||'',type:s.type||0,vip:!!s.vip});
+const qqPageCache=new Map(),qqPageJobs=new Map();let qqCacheEpoch=0;
+const qqScope=()=>{const c=qqCfg();return [S.activeUserProfile,c.base,c.key,qqCacheEpoch].join('|')};
+function qqClearPages(){qqCacheEpoch++;qqPageCache.clear();qqPageJobs.clear()}
+async function qqPlaylistPage(id,page=1){
+ const scope=qqScope(),key=scope+'|'+id+'|'+page,cached=qqPageCache.get(key);if(cached&&Date.now()-cached.ts<180000)return cached.value;if(qqPageJobs.has(key))return qqPageJobs.get(key);
+ const job=(async()=>{const r=await qqApi('playlist?id='+encodeURIComponent(id)+'&page='+page+'&num=30');if(scope!==qqScope())throw Error('音乐账号已切换');const v={songs:(r.songs||[]).filter(s=>s.mid).map(msQQ),hasMore:!!r.hasMore,total:Number(r.total)||0};qqPageCache.set(key,{ts:Date.now(),value:v});while(qqPageCache.size>120)qqPageCache.delete(qqPageCache.keys().next().value);return v})();qqPageJobs.set(key,job);try{return await job}finally{if(qqPageJobs.get(key)===job)qqPageJobs.delete(key)}
+}
+function qqMergeTracks(old,added){const seen=new Set(old.map(t=>t.id));return old.concat(added.filter(t=>{if(seen.has(t.id))return false;seen.add(t.id);return true}))}
 async function qqPlaylistAll(id,cap){
- cap=cap||600;const out=[],seen=new Set();
- for(let p=1;out.length<cap;p++){
-  const r=await qqApi('playlist?id='+encodeURIComponent(id)+'&page='+p+'&num=30');
-  const fresh=(r.songs||[]).filter(s=>s.mid&&!seen.has(s.mid));
-  fresh.forEach(s=>{seen.add(s.mid);out.push(msQQ(s))});
-  if(!r.hasMore||!fresh.length)break
- }
- return out
+ cap=cap||600;const scope=qqScope();let out=[],p=1;
+ while(out.length<cap&&p<=Math.ceil(cap/30)+2){const r=await qqPlaylistPage(id,p++);if(scope!==qqScope())throw Error('音乐账号已切换');out=qqMergeTracks(out,r.songs);if(!r.hasMore||!r.songs.length)break}
+ return out.slice(0,cap)
 }
 async function msLoadDisc(force){
- const m=msM();if(MS.discLoading||!qqOn())return;
+ const m=msM(),scope=qqScope();if(MS.discLoading||!qqOn())return;
  if(!force&&m.disc&&m.disc.pls&&Date.now()-m.disc.ts<216e5)return;
  MS.discLoading=1;MS.discErr='';
  try{
   const pls=((await qqApi('playlists')).playlists||[]).filter(p=>p.id&&(+p.songnum||0)>0);
   if(!pls.length)throw new Error('账号里没有歌单');
-  const top=pls.slice(0,6),rs=await Promise.allSettled(top.map(p=>qqApi('playlist?id='+encodeURIComponent(p.id)+'&page=1&num=20')));
-  const list=top.map((p,i)=>({id:p.id,title:p.title,songnum:p.songnum,cover:p.cover,songs:rs[i].status==='fulfilled'?(rs[i].value.songs||[]).map(msQQ):[]}));
-  m.disc={ts:Date.now(),pls:list,allPls:pls.map(p=>({id:p.id,title:p.title,songnum:p.songnum,cover:p.cover})),songs:(list[0]?list[0].songs:[]).slice(0,12)};
+  if(scope!==qqScope())return;
+  const top=pls.slice(0,6),prior=m.disc?.pls||[],list=top.map(p=>({id:p.id,title:p.title,songnum:p.songnum,cover:p.cover,songs:prior.find(x=>String(x.id)===String(p.id))?.songs||[]}));
+  m.disc={ts:Date.now(),pls:list,allPls:pls.map(p=>({id:p.id,title:p.title,songnum:p.songnum,cover:p.cover})),songs:(list[0]?list[0].songs:[]).slice(0,12)};save();msRender();
+  for(let i=0;i<list.length;i+=2){const batch=list.slice(i,i+2),rs=await Promise.allSettled(batch.map(p=>qqPlaylistPage(p.id)));if(scope!==qqScope())return;batch.forEach((p,j)=>{if(rs[j].status==='fulfilled')p.songs=rs[j].value.songs.slice(0,20)});m.disc.songs=(list[0]?.songs||[]).slice(0,12);msRender()}
   save()
- }catch(e){MS.discErr=e.message||'加载失败'}
- MS.discLoading=0;msRender()
+ }catch(e){if(scope===qqScope())MS.discErr=e.message||'加载失败'}finally{MS.discLoading=0;msRender()}
 }
 function msDiscEnsure(){const d=msM().disc;if(!qqOn()||MS.discLoading||MS.discErr||MS.qqAutoBusy||qqCfg().managed&&MS.qqConnected!==true)return;if(d&&d.pls&&Date.now()-d.ts<216e5)return;msLoadDisc()}
 function msBrowse(){
@@ -8410,9 +8413,12 @@ function msBrowse(){
   +`<p class="ms-note">歌曲来自你的 QQ 音乐账号${d.ts?' · 更新于 '+fcxAgo(d.ts)+'前':''}</p>`
 }
 async function msPlayPlaylist(id){
- toast('正在加载歌单…');
- try{const l=await qqPlaylistAll(id,300);if(!l.length)throw new Error('歌单是空的');msPlay(l,0)}catch(e){toast(e.message||'歌单加载失败')}
+ const scope=qqScope(),ticket=(MS.qqPlayTicket||0)+1;MS.qqPlayTicket=ticket;
+ const preview=((msM().disc||{}).pls||[]).find(x=>String(x.id)===String(id))?.songs||[];
+ if(preview.length)return msPlayQQQueue(id,preview,0,false,300);
+ toast('正在加载歌单…');try{const first=await qqPlaylistPage(id);if(scope!==qqScope()||ticket!==MS.qqPlayTicket)return;if(!first.songs.length)throw Error('歌单是空的');msPlayQQQueue(id,first.songs,0,false,300)}catch(e){toast(e.message||'歌单加载失败')}
 }
+function msPlayQQQueue(id,list,i=0,shuffle=false,cap=1000){if(!list.length)return;msPlay(list,i);const job={scope:qqScope(),id};MS.qqQueueJob=job;(async()=>{for(let p=1;p<=Math.ceil(cap/30);p++){if(MS.qqQueueJob!==job||job.scope!==qqScope())return;const r=await qqPlaylistPage(id,p);if(MS.qqQueueJob!==job||job.scope!==qqScope())return;let extra=qqMergeTracks(MS.queue,r.songs).slice(MS.queue.length);if(shuffle)for(let j=extra.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[extra[j],extra[k]]=[extra[k],extra[j]]}MS.queue.push(...extra.slice(0,Math.max(0,cap-MS.queue.length)));if(!r.hasMore||!r.songs.length||MS.queue.length>=cap)return}})().catch(()=>{})}
 function msRadio(){
  const m=msM(),d=m.disc||{},seen=new Set();
  const pool=[...m.recent,...m.lib,...(d.songs||[]),...(d.pls||[]).flatMap(p=>p.songs||[])].filter(t=>{if(seen.has(t.id))return false;seen.add(t.id);return t.src==='qq'||t.url||t.src==='file'||t.src==='url'});
@@ -8441,7 +8447,7 @@ async function msQQAsk(){
   if(!r)return;
   const base=r[0].trim().replace(/\/+$/,''),key=r[1].trim();
   if(!base||!key)return toast('地址和密钥都要填');
-  msM().qq={base,key};msM().disc=null;MS.discErr='';save();msQQTest(true)
+  qqClearPages();msM().qq={base,key};msM().disc=null;MS.discErr='';save();msQQTest(true)
 }
 function msQQSetup(){
   if(!qqOn()||qqCfg().managed&&MS.qqConnected!==true)return msSheetW([{label:'扫码登录 QQ 音乐',run:()=>msAutoQQ(true)},{label:'自定义后端',run:msQQAsk},{label:'取消'}]);
@@ -8449,7 +8455,7 @@ function msQQSetup(){
     {label:'测试连接',run:()=>msQQTest()},
     {label:'扫码登录 QQ 音乐',run:msQQLogin},
     {label:'修改后端地址与密钥',run:msQQAsk},
-    {label:qqCfg().managed?'退出 QQ 音乐账号':'断开连接',danger:1,run:async()=>{try{if(qqCfg().managed){await qqApi('logout',{});MS.qqConnected=false}else msM().qq=null;msM().disc=null;MS.discErr='';save();msRender();toast('已断开')}catch(e){toast(e.message)}}},
+    {label:qqCfg().managed?'退出 QQ 音乐账号':'断开连接',danger:1,run:async()=>{try{if(qqCfg().managed){await qqApi('logout',{});MS.qqConnected=false}else msM().qq=null;qqClearPages();msM().disc=null;MS.discErr='';save();msRender();toast('已断开')}catch(e){toast(e.message)}}},
     {label:'取消'}
   ])
 }
@@ -8471,7 +8477,7 @@ async function msQQLogin(){
   for(let i=0;i<95&&alive;i++){
    await new Promise(z=>setTimeout(z,2000));if(!alive)return;
    const s=await qqApi('login/status');
-   if(s.state==='connected'){if(qqCfg().managed)MS.qqConnected=true;toast('QQ 音乐已连接');close();MS.discErr='';msRender();msLoadDisc(true);return}
+   if(s.state==='connected'){if(qqCfg().managed)MS.qqConnected=true;qqClearPages();msM().disc=null;save();toast('QQ 音乐已连接');close();MS.discErr='';msRender();msLoadDisc(true);return}
    if(s.state==='error'){ov.querySelector('p').textContent='二维码已失效，请关闭后重新获取';return}
   }
  }catch(e){if(alive)ov.querySelector('p').textContent=e.message}
@@ -8486,17 +8492,16 @@ const msPlayBar=()=>`<div class="ms-playbar"><button data-ms-playall>${rpSvg('pp
 function msQQPlHTML(){
  const l=MS.qqSongs||[];MS.subList=l;
  if(MS.qqLoading&&!l.length)return'<div class="ms-e">正在加载歌单…</div>';
- return`${msPlayBar()}<div class="ms-qqbar"><button data-ms-qqimport>全部加入资料库</button></div><div class="ms-ls">${l.map((t,i)=>msRow(t,'g',i)).join('')||'<div class="ms-e">歌单是空的</div>'}</div>`
+ return`${msPlayBar()}<div class="ms-qqbar"><button data-ms-qqimport${MS.qqImporting?' disabled':''}>${MS.qqImporting?'正在导入全部…':'全部加入资料库'}</button></div><div class="ms-ls">${l.map((t,i)=>msRow(t,'g',i)).join('')||'<div class="ms-e">'+esc(MS.qqPageError||'歌单是空的')+'</div>'}</div>${MS.qqLoading?'<p class="ms-note">正在加载更多歌曲…</p>':MS.qqMore||MS.qqPageError?'<div class="ms-e"><button class="ms-retry" data-ms-qqmore>'+esc(MS.qqPageError?'重试加载':'加载更多 · 已加载 '+l.length+' 首')+'</button></div>':''}`
 }
 async function msOpenQQPl(id){
  const p=((msM().disc||{}).allPls||[]).find(x=>String(x.id)===String(id));
- MS.sub={type:'qqpl',title:p?p.title:'歌单',key:id};MS.qqSongs=[];MS.qqLoading=1;MS.reset=1;msRender();
- try{MS.qqSongs=await qqPlaylistAll(id,1000)}catch(e){toast(e.message)}
- MS.qqLoading=0;if(MS.sub&&MS.sub.type==='qqpl')msRender()
+ MS.sub={type:'qqpl',title:p?p.title:'歌单',key:id};MS.qqSongs=((msM().disc||{}).pls||[]).find(x=>String(x.id)===String(id))?.songs?.slice()||[];MS.qqLoading=0;MS.qqMore=true;MS.qqPage=0;MS.qqPageError='';MS.reset=1;msRender();msQQMore();
 }
-function msQQImportAll(){
- const m=msM();let c=0;(MS.qqSongs||[]).forEach(t=>{if(!m.lib.some(x=>x.id===t.id)){m.lib.push(Object.assign({},t));c++}});
- save();toast(c?'已加入 '+c+' 首到资料库':'这些歌已经都在资料库里');msRender()
+async function msQQMore(){const sub=MS.sub,scope=qqScope();if(!sub||sub.type!=='qqpl'||MS.qqLoading)return;MS.qqLoading=1;MS.qqPageError='';msRender();try{const page=MS.qqPage+1,r=await qqPlaylistPage(sub.key,page);if(MS.sub!==sub||scope!==qqScope())return;MS.qqSongs=page===1?r.songs:qqMergeTracks(MS.qqSongs,r.songs);MS.qqPage=page;MS.qqMore=r.hasMore&&r.songs.length>0}catch(e){if(MS.sub===sub&&scope===qqScope())MS.qqPageError=e.message||'加载失败'}finally{if(MS.sub===sub){MS.qqLoading=0;msRender()}}}
+async function msQQImportAll(){
+ const sub=MS.sub,scope=qqScope(),m=msM();if(!sub||sub.type!=='qqpl'||MS.qqImporting)return;MS.qqImporting=true;msRender();
+ try{const list=await qqPlaylistAll(sub.key,1000);if(scope!==qqScope())return;const old=m.lib.length;m.lib=qqMergeTracks(m.lib,list);save();toast(m.lib.length>old?'已加入 '+(m.lib.length-old)+' 首到资料库':'这些歌已经都在资料库里')}catch(e){toast(e.message||'导入失败')}finally{MS.qqImporting=false;msRender()}
 }
 const msResultsDraw=()=>{const el=$('#ms-results');if(el)el.innerHTML=msResultsHTML()};
 async function msSearch(q){
@@ -8549,7 +8554,7 @@ function msRender(){
  const body=[msHome,srch?msDiscover:msBrowse,msHome,msLibrary][MS.tab]();
  const T=[['hm','首页'],['gd','新发现'],['rd','广播'],['lb','资料库']];
  root.innerHTML=`${top}<div class="ms-sc${srch?' srch':''}">${body}</div>${msMini()}<div class="ms-tabs"><div class="ms-nav">${T.map((t,i)=>i===2?'':`<button data-ms-tab="${i}"${i===MS.tab&&!srch?' class="on"':''}>${rpSvg(t[0],(t[0]==='hm'&&i===MS.tab&&!srch)||t[0]==='gd')}${t[1]}</button>`).join('')}</div><button class="ms-se${srch?' on':''}" data-ms-tab="1" data-ms-focus aria-label="搜索">${rpSvg('se')}</button></div>${MS.detail?msNP():''}`;
- const sc=root.querySelector('.ms-sc');if(sc)sc.scrollTop=y;
+ const sc=root.querySelector('.ms-sc');if(sc){sc.scrollTop=y;if(MS.sub?.type==='qqpl')sc.addEventListener('scroll',()=>{if(MS.qqMore&&!MS.qqLoading&&!MS.qqPageError&&sc.scrollHeight-sc.scrollTop-sc.clientHeight<180)msQQMore()},{passive:true})}
  if(keepHs)root.querySelectorAll('.ms-hs').forEach((e,i)=>{if(hs[i])e.scrollLeft=hs[i]});
  msProgress();
  if(MS.tab===1&&!srch)msDiscEnsure();
@@ -8559,7 +8564,7 @@ function msProgress(){const d=MSA.duration||0,c=MSA.currentTime||0,s=$('#ms-seek
 function msMedia(t){try{if(!('mediaSession' in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album||'',artwork:t.art?[{src:t.art,sizes:'400x400'}]:[]});navigator.mediaSession.setActionHandler('nexttrack',()=>msNext(1));navigator.mediaSession.setActionHandler('previoustrack',()=>msNext(-1))}catch(e){}}
 const MS_SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 async function msPlay(list,i){
- const t=list[i];if(!t)return;MS.radio=0;MS.queue=list.slice();MS.qi=i;MS.cur=t;MS.lyr=null;MS.lyk='';let url=t.url;
+ const t=list[i];if(!t)return;if(list!==MS.queue){MS.qqQueueJob=null;MS.qqPlayTicket=(MS.qqPlayTicket||0)+1}MS.radio=0;MS.queue=list.slice();MS.qi=i;MS.cur=t;MS.lyr=null;MS.lyk='';let url=t.url;
  let unlocked=false;
  try{
   if(t.src==='file'){const b=await msGet(t.fileKey);if(!b)throw new Error('文件已丢失，请重新导入');if(MS.obj)URL.revokeObjectURL(MS.obj);url=MS.obj=URL.createObjectURL(b)}
@@ -8748,12 +8753,13 @@ $('#v-music').addEventListener('click',e=>{
  if(x=q('[data-ms-tab]')){MS.tab=+x.dataset.msTab;MS.sub=null;MS.reset=1;MS.searching=x.hasAttribute('data-ms-focus');if(MS.tab===1&&!MS.searching)MS.discErr='';msRender();if(x.hasAttribute('data-ms-focus')){const i=$('#ms-q');if(i)i.focus()}return}
  if(x=q('[data-ms-hot]')){MS.q=x.dataset.msHot;msRender();msSearch(MS.q);return}
  if(x=q('[data-ms-menu]')){e.stopPropagation();msTrackMenu(x.dataset.msMenu);return}
- if(x=q('[data-ms-play]')){const p=x.dataset.msPlay.split(':');msPlay(msList(p[0]),+p[1]);return}
- if(q('[data-ms-playall]')){const l=MS.subList||[];if(l.length)msPlay(l,0);return}
- if(q('[data-ms-shuffle]')){const l=(MS.subList||[]).slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}if(l.length)msPlay(l,0);return}
+ if(x=q('[data-ms-play]')){const p=x.dataset.msPlay.split(':');if(p[0]==='g'&&MS.sub?.type==='qqpl')msPlayQQQueue(MS.sub.key,msList(p[0]),+p[1]);else msPlay(msList(p[0]),+p[1]);return}
+ if(q('[data-ms-playall]')){const l=MS.subList||[];if(l.length){if(MS.sub?.type==='qqpl')msPlayQQQueue(MS.sub.key,l);else msPlay(l,0)}return}
+ if(q('[data-ms-shuffle]')){const l=(MS.subList||[]).slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}if(l.length){if(MS.sub?.type==='qqpl')msPlayQQQueue(MS.sub.key,l,0,true);else msPlay(l,0)}return}
  if(x=q('[data-ms-pl]')){msPlayPlaylist(x.dataset.msPl);return}
  if(q('[data-ms-qqset]')){msQQSetup();return}
  if(x=q('[data-ms-qqpl]')){msOpenQQPl(x.dataset.msQqpl);return}
+ if(q('[data-ms-qqmore]')){msQQMore();return}
  if(q('[data-ms-qqimport]')){msQQImportAll();return}
  if(q('[data-ms-qqplay]')){if((MS.qqSongs||[]).length)msPlay(MS.qqSongs,0);return}
  if(x=q('[data-ms-sub]')){MS.sub={type:x.dataset.msSub,title:x.dataset.ttl,key:null};MS.reset=1;msRender();return}
