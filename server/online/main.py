@@ -62,7 +62,7 @@ with db() as c:
     for table in ('messages','group_messages'):
         if 'sticker' not in {r['name'] for r in c.execute('PRAGMA table_info('+table+')')}:
             c.execute('ALTER TABLE '+table+' ADD COLUMN sticker INTEGER')
-    for column,kind in [('ai_allowed','INTEGER NOT NULL DEFAULT 0'),('ai_since','INTEGER NOT NULL DEFAULT 0')]:
+    for column,kind in [('ai_allowed','INTEGER NOT NULL DEFAULT 0'),('ai_since','INTEGER NOT NULL DEFAULT 0'),('memory_allowed','INTEGER NOT NULL DEFAULT 0'),('memory_since','INTEGER NOT NULL DEFAULT 0')]:
         if column not in {r['name'] for r in c.execute('PRAGMA table_info(group_members)')}:
             c.execute('ALTER TABLE group_members ADD COLUMN '+column+' '+kind)
     if 'bot_id' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
@@ -385,7 +385,8 @@ def group_ai(gid:str,authorization:str=Header(default='')):
     with db() as c:
         a=auth(c,authorization)['id'];m=group_member(c,gid,a);members,ready,_,_=ai_state(c,gid)
         bots=c.execute('SELECT id,owner,name,avatar FROM group_bots WHERE gid=? AND active=1 AND owner IN(SELECT uid FROM group_members WHERE gid=? AND accepted=1)',(gid,gid)).fetchall()
-        return {'allowed':bool(m['ai_allowed']),'ready':ready,'consented':sum(bool(x['ai_allowed']) for x in members),'total':len(members),'bots':[dict(b) for b in bots if not blocked(c,a,b['owner'])]}
+        memory_count=c.execute('SELECT count(*) FROM group_members WHERE gid=? AND accepted=1 AND memory_allowed=1',(gid,)).fetchone()[0]
+        return {'allowed':bool(m['ai_allowed']),'ready':ready,'consented':sum(bool(x['ai_allowed']) for x in members),'total':len(members),'memory_allowed':bool(m['memory_allowed']),'memory_ready':ready and memory_count==len(members),'memory_consented':memory_count,'bots':[dict(b) for b in bots if not blocked(c,a,b['owner'])]}
 
 @app.post('/groups/{gid}/ai/consent')
 def group_ai_consent(gid:str,p:AIConsent,authorization:str=Header(default='')):
@@ -396,6 +397,26 @@ def group_ai_consent(gid:str,p:AIConsent,authorization:str=Header(default='')):
             c.execute('UPDATE group_members SET ai_allowed=?,ai_since=? WHERE gid=? AND uid=?',(int(p.allowed),cursor,gid,a))
             c.execute('UPDATE group_bots SET claim_token=\'\' WHERE gid=?',(gid,))
         return {'ok':True}
+
+@app.post('/groups/{gid}/ai/memory-consent')
+def group_memory_consent(gid:str,p:AIConsent,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];m=group_member(c,gid,a)
+        if bool(m['memory_allowed'])!=p.allowed:
+            cursor=c.execute('SELECT coalesce(max(id),0) FROM group_messages WHERE gid=?',(gid,)).fetchone()[0]
+            c.execute('UPDATE group_members SET memory_allowed=?,memory_since=? WHERE gid=? AND uid=?',(int(p.allowed),cursor,gid,a))
+        return {'ok':True}
+
+@app.get('/groups/{gid}/ai/{bid}/memory')
+def group_bot_memory(gid:str,bid:str,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];owned_bot(c,gid,bid,a);members,ready,since,_=ai_state(c,gid)
+        memory=c.execute('SELECT uid,memory_allowed,memory_since FROM group_members WHERE gid=? AND accepted=1',(gid,)).fetchall()
+        if not ready or not all(m['memory_allowed'] for m in memory) or any(blocked(c,a,m['uid']) for m in members):return {'allowed':False,'messages':[]}
+        since=max(since,max((m['memory_since'] for m in memory),default=0))
+        rows=c.execute('''SELECT coalesce(b.name,u.name) name,m.content,m.bot_id FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND length(trim(m.content))>0 AND m.sender IN (SELECT uid FROM group_members WHERE gid=? AND accepted=1 AND ai_allowed=1 AND memory_allowed=1) ORDER BY m.id DESC LIMIT 16''',(gid,since,gid)).fetchall()[::-1]
+        name=c.execute('SELECT name FROM chat_groups WHERE id=?',(gid,)).fetchone()[0]
+        return {'allowed':True,'group':name,'messages':[{'name':r['name'],'content':r['content'][:160],'ai':bool(r['bot_id'])} for r in rows]}
 
 @app.post('/groups/{gid}/ai/invite')
 def group_bot_invite(gid:str,p:BotInvite,authorization:str=Header(default='')):
