@@ -466,7 +466,12 @@ def group_bot_reply(gid:str,bid:str,p:BotReply,authorization:str=Header(default=
         text=p.content.strip()
         if not text:fail(400,'回复不能为空')
         if c.execute('PRAGMA page_count').fetchone()[0]*c.execute('PRAGMA page_size').fetchone()[0]>65000000:fail(429,'服务器储存空间不足，请联系站长')
-        c.execute('UPDATE group_bots SET claim_token=\'\' WHERE id=?',(bid,));c.execute('INSERT INTO group_messages(gid,sender,nonce,content,t,sticker,bot_id) VALUES(?,?,?,?,?,0,?)',(gid,a,p.token,text,int(time.time()*1000),bid));return {'ok':True}
+        parts=[part.strip() for line in text.splitlines() for part in re.split(r'(?<=[。！？])\s*(?=[^。！？\s」』”’）】])',line) if part.strip()]
+        if len(parts)>6:parts=parts[:5]+['\n'.join(parts[5:])]
+        c.execute('UPDATE group_bots SET claim_token=\'\' WHERE id=?',(bid,))
+        for i,part in enumerate(parts):
+            c.execute('INSERT INTO group_messages(gid,sender,nonce,content,t,sticker,bot_id) VALUES(?,?,?,?,?,0,?)',(gid,a,p.token+'-'+str(i),part,int(time.time()*1000),bid))
+        return {'ok':True,'count':len(parts)}
 
 @app.post('/groups/{gid}/ai/{bid}/skip')
 def group_bot_skip(gid:str,bid:str,p:BotReply,authorization:str=Header(default='')):
