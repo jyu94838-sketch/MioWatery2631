@@ -3262,6 +3262,7 @@ setTimeout(function(){finish(false)},7600);
       <button class="btn" id="exp" style="margin-top:0">导出 JSON 备份</button><button class="btn" id="expzip">导出 ZIP 备份</button><button class="btn" id="imp">导入 JSON / ZIP 备份</button>
       <p class="note">备份文件包含 API Key，请妥善保管。</p>
     </div>
+    <div class="cap">关于与鸣谢</div><div class="card"><button class="btn" id="miao-credits-open" type="button" style="margin-top:0">查看鸣谢公告</button></div>
   </div>
 </section>
 
@@ -14084,5 +14085,39 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 #mio-image-viewer img{flex:none;display:block;max-width:none;max-height:none;object-fit:contain;-webkit-touch-callout:default;user-select:auto}
 #mio-image-viewer small{text-align:center;padding:10px;color:#aaa;font-size:12px}
 </style>
+<style id="miao-credits-style">
+#miao-credits{box-sizing:border-box;width:min(90vw,430px);max-height:85dvh;margin:auto;padding:0;border:0;border-radius:22px;background:var(--bg,#fff);color:var(--ink,#111);overflow:hidden;box-shadow:0 20px 70px #0004}
+#miao-credits::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
+#miao-credits .miao-credit-inner{display:flex;flex-direction:column;max-height:85dvh}
+#miao-credits .miao-credit-scroll{padding:25px 24px 14px;overflow:auto;min-height:0;overscroll-behavior:contain;font-size:14px;line-height:1.7}
+#miao-credits h2{font-size:22px;text-align:center;margin:4px 0 6px;font-weight:700;line-height:1.35}#miao-credits h3{font-size:15px;margin:18px 0 8px}#miao-credits .credit-eyebrow{text-align:center;font-size:11px;letter-spacing:2px;color:var(--sub,#777)}
+#miao-credits p{margin:8px 0}#miao-credits ul{padding-left:20px;margin:8px 0}#miao-credits li{margin:5px 0}#miao-credits a{color:inherit;text-decoration:underline;text-underline-offset:3px}#miao-credits .credit-footer{flex:none;padding:10px 18px 18px}#miao-credits .credit-footer button{width:100%;border:0;border-radius:13px;padding:13px;background:var(--ink,#111);color:var(--bg,#fff);font-weight:600;font-size:15px}
+</style>
+<dialog id="miao-credits" aria-labelledby="miao-credits-title">
+  <div class="miao-credit-inner">
+    <div class="miao-credit-scroll">
+      <div class="credit-eyebrow">ABOUT · CREDITS</div>
+      <h2 id="miao-credits-title">Mio水汪汪 · Miao二改版</h2>
+      <p style="text-align:center"><strong>特别鸣谢原作者：水心記老师</strong></p>
+      <p>Miao 是在水心記老师创作的「<a href="https://github.com/water649/MioWatery" target="_blank" rel="noopener noreferrer">Mio水汪汪</a>」基础上进行功能拓展与体验优化的非官方二改版本。在保留原版特色的同时，增添了一些新的互动方式，希望让大家的小手机生活更加丰富。</p>
+      <h3>二改新增及优化功能</h3>
+      <ul>
+        <li><strong>联机系统：</strong>好友码添加、真人单聊、群聊、表情包及消息提醒。</li>
+        <li><strong>群聊互动：</strong>AI 多角色群聊、真人群聊邀请角色、角色主动参与、匿名聊天及群聊记忆。</li>
+        <li><strong>大小号系统：</strong>用户与角色均可拥有独立小号，支持陌生好友消息提醒。</li>
+        <li><strong>生图与识图：</strong>线下剧情生图、图片识别、双人锁脸及 AI 视频通话。</li>
+        <li><strong>音乐功能：</strong>QQ 音乐接入、歌单管理及音乐互动优化。</li>
+        <li><strong>聊天体验：</strong>聊天记录搜索、已读未读、头像显示、气泡布局与消息提醒优化。</li>
+      </ul>
+      <p>本版本仅供个人体验与非商业交流，尊重并遵循原作者的使用许可。</p>
+      <p>最后，再次感谢原作者水心記老师的创作与分享。正因为有了 Mio水汪汪，才有了二改 Miao 版的诞生。</p>
+      <p style="text-align:center;margin-top:18px"><strong>愿每一份想念，都能在这个小小的世界里得到回应。</strong></p>
+    </div>
+    <form class="credit-footer" method="dialog"><button type="submit" value="acknowledged">我知道啦</button></form>
+  </div>
+</dialog>
+<script id="miao-credits-script">
+(()=>{const key='miao-credits-acknowledged-v1',dialog=document.getElementById('miao-credits'),button=document.getElementById('miao-credits-open');let acknowledged=false;try{acknowledged=localStorage.getItem(key)==='1'}catch(_){}const show=()=>{if(!dialog.open){dialog.querySelector('.miao-credit-scroll').scrollTop=0;dialog.showModal()}};dialog.addEventListener('cancel',e=>e.preventDefault());dialog.addEventListener('close',()=>{if(dialog.returnValue==='acknowledged'){acknowledged=true;try{localStorage.setItem(key,'1')}catch(_){}}});button.addEventListener('click',show);const first=()=>{if(!acknowledged)show()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',first,{once:true});else first()})();
+</script>
 </body>
 </html>
