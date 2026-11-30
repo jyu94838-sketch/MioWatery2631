@@ -12,6 +12,34 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
   const setPrefs = (peer,p) => localStorage.setItem(prefsKey(peer), JSON.stringify(p));
   let active=null, listBusy=false, chatBusy=false, sendBusy=false, records=[], cursor=0, readThrough=0, groupReaders=[], more=false, myProfile=null, baseReady=false, friendPool=[];
   const identity = () => S.activeUserProfile+':'+(local()?.id||'');
+  let alertOwner='',alertCounts=new Map(),alertBusy=false,alertTimer=0;
+  function showFriendAlert(friend,owner,others=0){
+    if(owner!==identity()||S.cfg?.notifyPopup===false||document.hidden)return;
+    let b=$n('mio-net-notice');
+    if(!b){b=document.createElement('button');b.type='button';b.id='mio-net-notice';b.setAttribute('aria-live','polite');document.body.appendChild(b)}
+    b.innerHTML='<div class="av">'+pic(friend)+'</div><div class="bt"><b>'+esc(friend.name||'联机好友')+'</b><span>联机消息 · '+Number(friend.unread)+' 条未读'+(others?' · 另 '+others+' 位好友有新消息':'')+'</span></div>';
+    b.onclick=()=>{b.classList.remove('on');if(owner===identity()&&local())openFriend(friend)};
+    b.classList.add('on');clearTimeout(alertTimer);alertTimer=setTimeout(()=>b.classList.remove('on'),4800);
+  }
+  async function pollFriendAlerts(){
+    const owner=identity();
+    if(owner!==alertOwner){alertOwner=owner;alertCounts.clear();$n('mio-net-notice')?.classList.remove('on')}
+    if(!local()||document.hidden||alertBusy||S.cfg?.notifyPopup===false)return;
+    alertBusy=true;
+    try{
+      const data=await api('/friends',undefined,local().token,10000);
+      if(owner!==identity()||document.hidden||S.cfg?.notifyPopup===false)return;
+      const next=new Map(),incoming=[];
+      for(const f of (data.links||[])){
+        if(!f.accepted)continue;
+        const n=Math.max(0,Number(f.unread)||0),viewing=valid()&&!active.group&&active.id===f.id;
+        next.set(f.id,viewing?0:n);
+        if(!viewing&&n>(alertCounts.get(f.id)||0))incoming.push(f);
+      }
+      alertCounts=next;
+      if(incoming.length)showFriendAlert(incoming.sort((a,b)=>Number(b.unread)-Number(a.unread))[0],owner,incoming.length-1);
+    }catch(_){}finally{alertBusy=false}
+  }
   let aiState=null,aiChecked=0,aiBusy=false,aiAbort=null;
   const botKey=gid=>'mio-online-ai:'+identity()+':'+gid;
   function botMap(gid){try{return JSON.parse(localStorage.getItem(botKey(gid))||'{}')}catch{return {}}}
@@ -40,7 +68,20 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
   function action(path,peer){return api(path,{peer}).then(()=>refreshList()).catch(notice)}
   function pickImage(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{if(!i.files[0])return;try{const src=await mioReadVisionFile(i.files[0]);cb(await compress(src,1000,800000))}catch(e){notice(e)}};i.click()}
   async function compress(src,max,limit){
-    const im=await new Promise((resolve,reject)=>{const i=new Image();if(/^https?:\/\//i.test(src))i.crossOrigin='anonymous';i.onload=()=>resolve(i);i.onerror=()=>reject(new Error('图片无法读取'));i.src=src}),cv=document.createElement('canvas'),k=Math.min(1,max/Math.max(im.width,im.height));cv.width=Math.max(1,Math.round(im.width*k));cv.height=Math.max(1,Math.round(im.height*k));const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(im,0,0,cv.width,cv.height);let data=cv.toDataURL('image/jpeg',.8);while(data.length>limit&&cv.width>32&&cv.height>32){const tmp=document.createElement('canvas');tmp.width=cv.width;tmp.height=cv.height;tmp.getContext('2d').drawImage(cv,0,0);cv.width=Math.floor(cv.width*.75);cv.height=Math.floor(cv.height*.75);ctx.drawImage(tmp,0,0,cv.width,cv.height);data=cv.toDataURL('image/jpeg',.72)}if(data.length>limit)throw new Error('图片过大');return data;
+    const im=await new Promise((resolve,reject)=>{const i=new Image();if(/^https?:\/\//i.test(src)){i.crossOrigin='anonymous';i.referrerPolicy='no-referrer'}i.onload=()=>resolve(i);i.onerror=()=>reject(new Error('图片无法读取'));i.src=src}),cv=document.createElement('canvas'),k=Math.min(1,max/Math.max(im.width,im.height));cv.width=Math.max(1,Math.round(im.width*k));cv.height=Math.max(1,Math.round(im.height*k));const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(im,0,0,cv.width,cv.height);let data=cv.toDataURL('image/jpeg',.8);while(data.length>limit&&cv.width>32&&cv.height>32){const tmp=document.createElement('canvas');tmp.width=cv.width;tmp.height=cv.height;tmp.getContext('2d').drawImage(cv,0,0);cv.width=Math.floor(cv.width*.75);cv.height=Math.floor(cv.height*.75);ctx.drawImage(tmp,0,0,cv.width,cv.height);data=cv.toDataURL('image/jpeg',.72)}if(data.length>limit)throw new Error('图片过大');return data;
+  }
+  const stickerSource=s=>/^(?:https?:\/\/|data:image\/(?:jpeg|jpg|png|webp|gif|bmp|avif);base64,)/i.test(s||'');
+  async function prepareSticker(src){
+    src=String(src||'').trim().replace(/^data:image\/jpg;/i,'data:image/jpeg;');
+    // Already-local supported stickers need no canvas read or remote request.
+    if(safeImage(src)&&src.length<=800000)return src;
+    return compress(src,500,800000);
+  }
+  function localStickerFallback(peer){
+    iosSheet({title:'外链图片无法读取',items:[
+      {label:'保存原图后从相册选择发送',run:()=>{if(!valid()||active!==peer)return;pickImage(src=>{if(valid()&&active===peer)prepareSticker(src).then(data=>{if(valid()&&active===peer)send(data,'',true)}).catch(notice)})}},
+      {label:'取消',run:()=>{}}
+    ]});
   }
   const root=document.createElement('section');root.id='v-mio-online';root.className='view';root.innerHTML='<div class="bar"><button class="bk" data-back>‹</button><h2>联机</h2><button class="ib2" id="net-new" aria-label="添加好友">＋</button></div><div class="body" id="net-list"></div>';document.body.appendChild(root);
   const chat=document.createElement('section');chat.id='v-mio-online-chat';chat.className='view';chat.innerHTML='<div class="bar"><button class="bk" data-back>‹</button><h2 id="net-title"></h2><button class="ib2" id="net-search" aria-label="搜索">⌕</button><button class="ib2" id="net-menu" aria-label="聊天设置">☰</button></div><div id="net-ai-banner" hidden></div><div id="net-status" class="note" hidden></div><div id="net-msgs"></div><div id="net-inp"><button id="net-plus" aria-label="发送图片">＋</button><div class="ib"><textarea id="net-ta" rows="1" placeholder="输入一条信息"></textarea><button id="net-smile" aria-label="表情包"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M8 14q4 5 8 0M9 9h.1M15 9h.1"/></svg></button><button id="net-send" aria-label="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div></div>';document.body.appendChild(chat);
@@ -52,6 +93,11 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
   }
   const rewrite=s=>s.replace(/#(v-chat|msgs|inp|ta|send|plus|smile|ctitle|cmn|csr)(?![\w-])/g,(_,id)=>'#'+map[id]);
   const style=document.createElement('style');style.id='net-theme';document.head.appendChild(style);
+  const alertStyle=document.createElement('style');alertStyle.textContent=`
+    #mio-net-notice{position:fixed;top:calc(var(--sat,env(safe-area-inset-top,0px)) + 8px);left:10px;right:10px;max-width:620px;margin:0 auto;z-index:95;display:flex;align-items:center;gap:10px;padding:10px 12px;border:0;border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 6px 28px #0004;text-align:left;opacity:0;visibility:hidden;transform:translateY(-150%);transition:transform .3s,opacity .25s;pointer-events:none}
+    #mio-net-notice.on{opacity:1;visibility:visible;transform:none;pointer-events:auto}
+    #mio-net-notice .bt{min-width:0}#mio-net-notice b,#mio-net-notice span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mio-net-notice span{font-size:14px;color:var(--sub)}
+  `;document.head.appendChild(alertStyle);
   // All three chat surfaces share the same row geometry. Media is top-aligned;
   // ordinary short text sits in the middle of the 40px avatar like a real chat.
   const mediaStyle=document.createElement('style');mediaStyle.id='mio-shared-chat-layout';
@@ -99,7 +145,7 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
       if(!data.links.length){const p=document.createElement('p');p.className='note';p.textContent='还没有联机好友，点击右上角添加。';box.appendChild(p)}for(const f of data.blocked)item('解除拉黑：'+f.name,()=>action('/unblock',f.id),box);
     }catch(e){if(owner===identity()&&shown('mio-online')){box.textContent=e.message;item('重试',refreshList,box);if(e.status===401)item('恢复联机身份',restore,box)}}finally{listBusy=false}
   }
-  function openFriend(f){active={...f,owner:identity()};aiState=null;aiChecked=0;aiAbort?.abort();records=[];cursor=0;readThrough=0;groupReaders=[];more=false;$n('net-ta').value='';go('mio-online-chat');aiBanner();pollAI(true)}
+  function openFriend(f){const already=shown('mio-online-chat');active={...f,owner:identity()};$n('mio-net-notice')?.classList.remove('on');aiState=null;aiChecked=0;aiAbort?.abort();records=[];cursor=0;readThrough=0;groupReaders=[];more=false;$n('net-ta').value='';go('mio-online-chat',!already);aiBanner();pollAI(true)}
   function valid(){return active&&active.owner===identity()&&shown('mio-online-chat')}
   function applyStyle(){if(!valid())return;const p=prefs(active.id),theme=(S.themes||[]).find(t=>t.id===p.theme);style.textContent=rewrite((theme?.css||'')+'\n'+(p.css||''));const wall=p.wall||'';chat.style.backgroundImage=wall?'url("'+wall.replace(/"/g,'%22')+'")':'';chat.style.backgroundSize='cover';chat.style.backgroundPosition='center';chat.classList.toggle('has-wall',!!wall);$n('net-msgs').style.setProperty('--chat-font-size',(Number(p.fontSize)||14)+'px')}
   function renderChat(scroll=true){if(!valid())return;const box=$n('net-msgs'),top=box.scrollTop,near=box.scrollHeight-top-box.clientHeight<130,p=prefs(active.id);box.innerHTML='';$n('net-title').textContent=active.name;
@@ -139,11 +185,13 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
   async function send(image='',caption=null,sticker=false){if(!valid()||sendBusy)return;const peer=active,ta=$n('net-ta'),content=caption===null?ta.value.trim():caption;if(!content&&!image)return;sendBusy=true;$n('net-send').disabled=true;try{const m=await api(peer.group?conversationPath(peer,'send'):'/send',{...(peer.group?{}:{peer:peer.id}),nonce:crypto.randomUUID(),content,image,sticker});if(active===peer&&valid()){merge([m]);if(caption===null&&ta.value.trim()===content)ta.value='';renderChat();$n('net-msgs').scrollTop=$n('net-msgs').scrollHeight}}catch(e){notice(e)}finally{sendBusy=false;$n('net-send').disabled=false}}
   $n('net-send').onclick=()=>send();$n('net-ta').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
   $n('net-plus').onclick=()=>{const peer=active;pickImage(src=>{if(valid()&&active===peer)send(src)})};
-  $n('net-smile').onclick=()=>{if(!valid())return;const peer=active,items=(S.stickers||[]).filter(s=>/^https?:\/\//i.test(s.src||'')||safeImage(s.src)||/^data:image\/gif;base64,[A-Za-z0-9+/=]+$/.test(s.src||'')).slice(0,80);if(!items.length)return toast('请先导入本地表情包');iosSheet({title:'表情包',items:items.map(s=>({label:s.name||'表情',av:'<img src="'+esc(s.src)+'" alt="">',run:async()=>{try{const src=await compress(s.src,500,800000);if(valid()&&active===peer)send(src,'',true)}catch(e){notice(e)}}}))})};
+  $n('net-smile').onclick=()=>{if(!valid())return;const peer=active,items=(S.stickers||[]).filter(s=>stickerSource(String(s.src||'').trim())).slice(0,80);if(!items.length)return toast('请先导入本地表情包');iosSheet({title:'表情包',items:items.map(s=>({label:s.name||'表情',av:'<img src="'+esc(s.src)+'" alt="">',run:async()=>{try{const src=await prepareSticker(s.src);if(valid()&&active===peer)send(src,'',true)}catch(e){if(!valid()||active!==peer)return;if(/^https?:\/\//i.test(String(s.src||'').trim()))localStickerFallback(peer);else notice(e)}}}))})};
   $n('net-search').onclick=()=>{const q=prompt('搜索已加载的聊天记录');if(!q)return;const m=[...records].reverse().find(m=>m.content.includes(q));if(!m)return toast('没有找到，可先加载更早的消息');const el=$n('net-msgs').querySelector('[data-net-id="'+m.id+'"]');el?.scrollIntoView({block:'center'});el?.classList.add('msg-flash')};
   $n('net-menu').onclick=()=>{if(!valid())return;const peer=active,p=prefs(peer.id),change=(k,v)=>{if(!valid()||active!==peer)return;p[k]=v;setPrefs(peer.id,p);applyStyle();renderChat(false)};iosSheet({title:peer.group?'群聊设置':'聊天设置',items:[...(peer.group?[{label:'群成员',run:()=>showMembers(peer)},{label:'邀请好友',run:()=>groupPicker(peer)},{label:'邀请 AI 角色入群',run:()=>inviteRole(peer)},{label:'查看 AI 角色',run:()=>aiRoles(peer)},{label:'AI 参与授权',run:()=>aiConsent(peer)},{label:'群聊记忆共享授权',run:()=>memoryConsent(peer)}]:[]),{label:'聊天美化 CSS',run:()=>iosSheet({title:'聊天美化',items:[{label:'自定义 CSS',run:()=>fsEditor({title:'联机聊天 CSS',value:p.css||'',mono:true,onClose:v=>change('css',v)})},{label:'系统默认',run:()=>{change('theme','');change('css','')}},...(S.themes||[]).map(t=>({label:t.name||'未命名',run:()=>change('theme',t.id)}))]})},{label:'聊天壁纸',run:()=>pickWall(src=>change('wall',src))},{label:'恢复默认壁纸',run:()=>change('wall','')},{label:'气泡头像',run:()=>iosSheet({title:'气泡头像',items:[{label:'仅连续消息首条',run:()=>change('avatar','first')},{label:'每条消息',run:()=>change('avatar','all')},{label:'不显示头像',run:()=>change('avatar','none')}]})},{label:p.receipts===false?'显示已读未读':'隐藏已读未读',run:()=>change('receipts',p.receipts===false)},...(peer.group?[{label:'退出群聊',red:1,run:()=>{if(confirm('确定退出群聊？'))api('/groups/'+peer.id+'/leave',{}).then(()=>{if(active===peer&&valid())back()}).catch(notice)}}]:[{label:'删除好友',red:1,run:()=>{if(confirm('确定删除好友？'))api('/remove',{peer:peer.id}).then(()=>back()).catch(notice)}},{label:'拉黑好友',red:1,run:()=>{if(confirm('拉黑后对方不能继续发消息或申请好友。'))api('/block',{peer:peer.id}).then(()=>back()).catch(notice)}}])]})};
   R['mio-online']=()=>{style.textContent='';refreshList()};R['mio-online-chat']=()=>{if(!valid())return back();baseStyles();applyStyle();$n('net-ta').disabled=false;$n('net-send').disabled=false;renderChat();pollChat()};
   window.mioOnlineOpen=()=>go('mio-online');
   window.mioOnlineLeave=()=>{style.textContent='';aiAbort?.abort();const el=$n('net-ai-banner');if(el)el.hidden=true};
   setInterval(()=>{if(document.hidden)return;if(shown('mio-online-chat')){pollChat();pollAI();}else{if(style.textContent)style.textContent='';if(shown('mio-online'))refreshList()}},2500);
+  setInterval(pollFriendAlerts,6000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFriendAlerts()});
 };
