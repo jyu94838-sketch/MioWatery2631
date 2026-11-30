@@ -62,6 +62,11 @@ class OnlineTest(unittest.TestCase):
         msg=post(a,base+'/send',{'nonce':'after-accept-0000','content':'hello','image':img,'sticker':True});self.assertEqual(msg.status_code,200)
         rows=c.get(base+'/messages',headers=h(b)).json()['messages'];self.assertEqual(rows[0]['image'],img);self.assertEqual(rows[0]['sender_name'],'GroupA');self.assertEqual(rows[0]['sticker'],1)
         self.assertTrue(any(r['cursor']>=msg.json()['id'] for r in c.get(base+'/receipts',headers=h(a)).json()['readers']))
+        anonymous=post(a,base+'/send',{'nonce':'anonymous-test-000','content':'匿名消息','anonymous':True});self.assertEqual(anonymous.status_code,200)
+        self.assertEqual(anonymous.json()['sender'],a['id'])
+        hidden=c.get(base+'/messages',headers=h(b)).json()['messages'][-1]
+        self.assertEqual(hidden['sender_name'],'匿名成员');self.assertEqual(hidden['sender_avatar'],'');self.assertEqual(hidden['anonymous'],1)
+        self.assertNotEqual(hidden['sender'],a['id']);self.assertEqual(hidden['nonce'],'')
         self.assertEqual(post(b,'/block',{'peer':a['id']}).status_code,200)
         self.assertEqual(c.get(base+'/messages',headers=h(b)).json()['messages'],[])
         self.assertEqual(post(b,base+'/leave',{}).status_code,200)
