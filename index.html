@@ -3276,7 +3276,7 @@ setTimeout(function(){finish(false)},7600);
 <div id="modal"><div><textarea></textarea><div class="bt"><button class="btn no">取消</button><button class="btn fill ok">保存</button></div></div></div>
 <div id="toast"></div>
 
-<script src="online.js?v=8"></script>
+<script src="online.js?v=9"></script>
 <script>
 (async function(){
 
@@ -6319,7 +6319,7 @@ function bub(m,i,first,last){
   if(m.recalled){r.className='recalled-row';if(i>=0)r.dataset.i=i;r.innerHTML='<div class="dd">'+(me?'你撤回了一条消息':'对方撤回了一条消息')+'</div>';$('#msgs').appendChild(r);return r;}
   if(m.narr){r.className='narr-row';if(i>=0){r.dataset.i=i;r.onclick=()=>{if(multiSelectMode)return;showMsgMenu([[{label:'复制消息',icon:'copy',run:()=>{const x=String(m.content||'').trim();if(!x)return toast('没有可复制的文字');ofCopy(x)}},{label:'编辑消息',icon:'edit',run:()=>modal(m.content||'',v=>{m.content=v;save();draw()})}],[{label:'删除消息',icon:'trash',danger:1,run:()=>{if(confirm('确定删除这条旁白吗？')){S.chats[cur].splice(i,1);save();draw()}}}]])}}r.textContent=m.content;$('#msgs').appendChild(r);return r;}
   r.className='r '+(me?'me':'ai')+(first?' first':'');if(i>=0)r.dataset.i=i;
-  r.innerHTML=`<div class="av" ${!me&&i>=0?'data-thought-i="'+i+'" title="查看角色内心想法"':''}>${av(u)}</div><div class="col">${quoteHTML(m,me)}<div class="bw"><div class="m"></div>${last&&m.t&&CC(cur).tsMode!=='wx'?`<span class="tm">${hm(m.t)}</span>`:''}</div></div>`;
+  r.innerHTML=`<div class="av" ${!me&&i>=0?'data-thought-i="'+i+'" title="查看角色内心想法"':''}>${av(u)}</div><div class="col">${quoteHTML(m,me)}<div class="bw"><div class="m"></div></div></div>`;
   if(CC(cur).avatarMode==='all')r.querySelector('.av').style.setProperty('visibility','visible','important');
   if(CC(cur).avatarMode==='none'){r.classList.add('mio-no-avatar');r.querySelector('.av').style.setProperty('display','none','important')}
   if(me&&i>=0&&CC(cur).readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);r.querySelector('.bw').appendChild(receipt)}
@@ -6355,9 +6355,10 @@ function draw(){
     if(m.recalled){bub(m,i,false,false);continue}
     const pa=_pa[i]>=0?h[_pa[i]]:undefined,na=_na[i]>=0?h[_na[i]]:undefined;
     const brk=tsWx?(m.t&&(!pa||!pa.t||m.t-pa.t>=WX_GAP)):(m.t&&(!pa||!pa.t||day(pa.t)!==day(m.t)));
-    if(m.narr){if(brk)box.insertAdjacentHTML('beforeend',dvH(m));bub(m,i,false,false);continue}
+    if(m.narr){if(brk)box.insertAdjacentHTML('beforeend',dvH(m));if(!tsWx&&m.t&&(i===_st||!pa?.t||Math.floor(pa.t/60000)!==Math.floor(m.t/60000)))box.insertAdjacentHTML('beforeend',`<div class="wxt mio-chat-time">${hm(m.t)}</div>`);bub(m,i,false,false);continue}
     const pv=_pv[i]>=0?h[_pv[i]]:undefined,nx=_nx[i]>=0?h[_nx[i]]:undefined;
     if(brk)box.insertAdjacentHTML('beforeend',dvH(m));
+    if(!tsWx&&m.t&&(i===_st||!pa?.t||Math.floor(pa.t/60000)!==Math.floor(m.t/60000)))box.insertAdjacentHTML('beforeend',`<div class="wxt mio-chat-time">${hm(m.t)}</div>`);
     bub(m,i,!pv||pv.role!==m.role||brk||!!(pa&&pa.narr),!nx||nx.role!==m.role||!!(na&&na.narr));
     if(selectedMsgIndices.has(i)){const rr=box.querySelector(`.r[data-i="${i}"]`);if(rr)rr.classList.add('multi-picked')}}
   if(busy&&THK&&THK.cid===cur)THK.el=bub({role:'assistant',content:'···'},-1,1,0);
@@ -6881,7 +6882,7 @@ function rCset(){
   <div class="is-h">聊天</div>
   <div class="is-g">
     <div class="is-c is-tap" id="open-chat-memory"><span class="is-i" style="background:#af52de">${rpSvg('mm')}</span><span class="is-t"><b>记忆管理</b><small>生成总结条目、编辑删除记忆、自定义总结指令</small></span><span class="is-chev">${rpSvg('chr')}</span></div>
-    <div class="is-c"><span class="is-t"><b>时间戳样式</b></span><select id="cs-ts" style="max-width:150px"><option value="">默认</option><option value="wx"${cc.tsMode==='wx'?' selected':''}>微信式</option></select></div>
+    <div class="is-c"><span class="is-t"><b>时间戳样式</b></span><select id="cs-ts" style="max-width:150px"><option value="">居中</option><option value="wx"${cc.tsMode==='wx'?' selected':''}>微信式（间隔 5 分钟）</option></select></div>
     <div class="is-c"><span class="is-t"><b>角色备注</b></span><input id="cs-role-note" class="is-inp" placeholder="留空显示原名" value="${esc(cc.roleNote||'')}"></div>
     <div class="is-c is-col"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-weight:400;font-size:17px">聊天字体大小</b><span class="is-v" id="cs-font-value">${Number(cc.fontSize)||14}px</span></div><input id="cs-font-size" type="range" min="11" max="20" step="1" value="${Number(cc.fontSize)||14}"></div>
   </div>
@@ -11764,6 +11765,7 @@ function mioGroupRender(){
  for(const m of g.msgs.slice(-count)){
   const me=m.pid==='me',p=m.anonymous?{name:me?'匿名（我）':'匿名成员'}:me?S.me:(P(m.pid)||{name:m.name||'已移除角色'}),first=!last||last.pid!==m.pid||!!last.anonymous!==!!m.anonymous||m.t-last.t>300000;
   if(!last||new Date(last.t).toDateString()!==new Date(m.t).toDateString()){const d=document.createElement('div');d.className='dd';d.textContent=new Date(m.t).toLocaleDateString('zh-CN');box.appendChild(d)}
+  if(m.t&&(!last?.t||Math.floor(last.t/60000)!==Math.floor(m.t/60000))){const d=document.createElement('div');d.className='wxt mio-chat-time';d.textContent=hm(m.t);box.appendChild(d)}
   const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');r.dataset.i=index++;
   const avatar=document.createElement('div');avatar.className='av';avatar.innerHTML=av(p);
   if(g.avatarMode==='all')avatar.style.setProperty('visibility','visible','important');
@@ -11771,7 +11773,7 @@ function mioGroupRender(){
   const col=document.createElement('div');col.className='col';if(!me&&first){const n=document.createElement('div');n.className='nm';n.textContent=p.name;col.appendChild(n)}
   const bw=document.createElement('div');bw.className='bw';const b=document.createElement('div');b.className='m';b.textContent=m.content;
   if(mioImageSafe(m.image)){b.classList.add('image-msg');b.textContent='';const img=document.createElement('img');img.src=m.image;img.alt='群聊图片';img.loading='lazy';img.className='mio-chat-image';b.appendChild(img);if(m.content){const caption=document.createElement('div');caption.textContent=m.content;b.appendChild(caption)}}
-  const tm=document.createElement('span');tm.className='tm';tm.textContent=hm(m.t);bw.append(b,tm);col.appendChild(bw);if(me&&g.readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);col.appendChild(receipt)}r.append(avatar,col);box.appendChild(r);last=m;
+  bw.appendChild(b);col.appendChild(bw);if(me&&g.readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);col.appendChild(receipt)}r.append(avatar,col);box.appendChild(r);last=m;
  }
  if(!g.msgs.length){const e=document.createElement('div');e.className='dd';e.textContent='群聊已创建，发条消息开始聊天';box.appendChild(e)}
  if(job?.pid){const p=job.anonymous?{name:'匿名成员'}:(P(job.pid)||{name:job.name}),r=document.createElement('div');r.className='r ai first mio-group-typing';r.innerHTML='<div class="av">'+av(p)+'</div><div class="col"><div class="nm">'+esc(p.name)+'</div><div class="mio-typing-dots" aria-label="正在输入"><i></i><i></i><i></i></div></div>';box.appendChild(r)}
@@ -14140,6 +14142,7 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 .mio-read-stamp.unread{opacity:.78}
 .mio-feed-music{display:block;border:0;background:transparent;padding:4px 0;margin:6px 16px;text-align:left;max-width:calc(100% - 32px)}
 #v-chat #msgs,#v-mio-group #gc-msgs{gap:7px}
+#v-chat #msgs>.mio-chat-time,#v-mio-group #gc-msgs>.mio-chat-time,#v-mio-online-chat #net-msgs>.mio-chat-time{display:block;align-self:center;flex:none;width:100%;box-sizing:border-box;text-align:center;margin:4px 0 5px;padding:4px 0;background:none;border:0;box-shadow:none;color:var(--sub);font-size:12px;line-height:1.4;font-weight:400;font-variant-numeric:tabular-nums}
 #v-chat #msgs .r.first,#v-mio-group #gc-msgs .r.first{margin-top:0}
 #v-chat #msgs>.r,#v-mio-group #gc-msgs>.r{flex-shrink:0;margin-block:0;column-gap:14px}
 #v-chat #msgs>.r>.av,#v-mio-group #gc-msgs>.r>.av{margin:0;flex:none}
