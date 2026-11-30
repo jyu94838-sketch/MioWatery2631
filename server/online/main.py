@@ -67,6 +67,8 @@ with db() as c:
             c.execute('ALTER TABLE group_members ADD COLUMN '+column+' '+kind)
     if 'bot_id' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
         c.execute('ALTER TABLE group_messages ADD COLUMN bot_id TEXT')
+    if 'anonymous' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
+        c.execute('ALTER TABLE group_messages ADD COLUMN anonymous INTEGER NOT NULL DEFAULT 0')
 
 def fail(code, msg):
     raise HTTPException(code, msg)
@@ -126,6 +128,7 @@ class GroupSend(BaseModel):
     content: str = Field(default='',max_length=4000)
     image: str = Field(default='',max_length=850000)
     sticker: bool = False
+    anonymous: bool = False
 
 class AIConsent(BaseModel):
     allowed: bool
@@ -149,7 +152,7 @@ def require_friend(c,a,b):
 
 @app.get('/health')
 def health():
-    return {'ok':True,'service':'mio-online'}
+    return {'ok':True,'service':'mio-online','anonymous_groups':True}
 
 @app.post('/register')
 def register(p:Profile, request:Request):
@@ -335,6 +338,16 @@ def group_leave(gid:str,authorization:str=Header(default='')):
 def group_visible_sql():
     return 'NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.owner=? AND b.peer=m.sender) OR (b.peer=? AND b.owner=m.sender))'
 
+def public_group_message(row, viewer):
+    result=dict(row)
+    if result.get('anonymous'):
+        result['sender_name']='匿名成员'
+        result['sender_avatar']=''
+        if result['sender']!=viewer:
+            result['sender']='anonymous-'+str(result['id'])
+            result['nonce']=''
+    return result
+
 @app.get('/groups/{gid}/messages')
 def group_messages(gid:str,after:int=0,before:int=0,authorization:str=Header(default='')):
     with db() as c:
@@ -343,7 +356,7 @@ def group_messages(gid:str,after:int=0,before:int=0,authorization:str=Header(def
         if after:rows=c.execute(sql+' AND m.id>? ORDER BY m.id LIMIT ?',(gid,joined,a,a,after,cap)).fetchall()
         else:rows=c.execute(sql+' AND (?=0 OR m.id<?) ORDER BY m.id DESC LIMIT ?',(gid,joined,a,a,before,before,cap)).fetchall()[::-1]
         if rows and not before:c.execute('UPDATE group_members SET read_cursor=max(read_cursor,?) WHERE gid=? AND uid=?',(rows[-1]['id'],gid,a))
-        return {'messages':[dict(r) for r in rows],'more':len(rows)==cap}
+        return {'messages':[public_group_message(r,a) for r in rows],'more':len(rows)==cap}
 
 @app.get('/groups/{gid}/receipts')
 def group_receipts(gid:str,authorization:str=Header(default='')):
@@ -358,14 +371,14 @@ def group_send(gid:str,p:GroupSend,authorization:str=Header(default='')):
         text=p.content.strip();image=safe_image(p.image)
         if not (text or image):fail(400,'不能发送空消息')
         row=c.execute('SELECT * FROM group_messages WHERE gid=? AND sender=? AND nonce=?',(gid,a,p.nonce)).fetchone()
-        if row:return dict(row)
+        if row:return public_group_message(row,a)
         if c.execute('PRAGMA page_count').fetchone()[0]*c.execute('PRAGMA page_size').fetchone()[0]>65000000:fail(429,'服务器储存空间不足，请联系站长')
         if c.execute('SELECT (SELECT count(*) FROM messages WHERE sender=?)+(SELECT count(*) FROM group_messages WHERE sender=?)',(a,a)).fetchone()[0]>=10000:fail(429,'该账号消息储存已达上限')
         if image:
             if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages WHERE sender=?)+(SELECT coalesce(sum(length(image)),0) FROM group_messages WHERE sender=?)',(a,a)).fetchone()[0]+len(image)>10000000:fail(429,'该账号图片储存已达上限')
             if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages)+(SELECT coalesce(sum(length(image)),0) FROM group_messages)').fetchone()[0]+len(image)>40000000:fail(429,'服务器图片储存已达上限')
-        c.execute('INSERT INTO group_messages(gid,sender,nonce,content,image,t,sticker) VALUES(?,?,?,?,?,?,?)',(gid,a,p.nonce,text,image,int(time.time()*1000),int(bool(image and p.sticker))))
-        return dict(c.execute('SELECT * FROM group_messages WHERE gid=? AND sender=? AND nonce=?',(gid,a,p.nonce)).fetchone())
+        c.execute('INSERT INTO group_messages(gid,sender,nonce,content,image,t,sticker,anonymous) VALUES(?,?,?,?,?,?,?,?)',(gid,a,p.nonce,text,image,int(time.time()*1000),int(bool(image and p.sticker)),int(p.anonymous)))
+        return public_group_message(c.execute('SELECT * FROM group_messages WHERE gid=? AND sender=? AND nonce=?',(gid,a,p.nonce)).fetchone(),a)
 
 def ai_state(c,gid):
     members=c.execute('SELECT uid,ai_allowed,ai_since FROM group_members WHERE gid=? AND accepted=1 ORDER BY uid',(gid,)).fetchall()
@@ -414,7 +427,7 @@ def group_bot_memory(gid:str,bid:str,authorization:str=Header(default='')):
         memory=c.execute('SELECT uid,memory_allowed,memory_since FROM group_members WHERE gid=? AND accepted=1',(gid,)).fetchall()
         if not ready or not all(m['memory_allowed'] for m in memory) or any(blocked(c,a,m['uid']) for m in members):return {'allowed':False,'messages':[]}
         since=max(since,max((m['memory_since'] for m in memory),default=0))
-        rows=c.execute('''SELECT coalesce(b.name,u.name) name,m.content,m.bot_id FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND length(trim(m.content))>0 AND m.sender IN (SELECT uid FROM group_members WHERE gid=? AND accepted=1 AND ai_allowed=1 AND memory_allowed=1) ORDER BY m.id DESC LIMIT 16''',(gid,since,gid)).fetchall()[::-1]
+        rows=c.execute('''SELECT CASE WHEN m.anonymous=1 THEN '匿名成员' ELSE coalesce(b.name,u.name) END name,m.content,m.bot_id FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND length(trim(m.content))>0 AND m.sender IN (SELECT uid FROM group_members WHERE gid=? AND accepted=1 AND ai_allowed=1 AND memory_allowed=1) ORDER BY m.id DESC LIMIT 16''',(gid,since,gid)).fetchall()[::-1]
         name=c.execute('SELECT name FROM chat_groups WHERE id=?',(gid,)).fetchone()[0]
         return {'allowed':True,'group':name,'messages':[{'name':r['name'],'content':r['content'][:160],'ai':bool(r['bot_id'])} for r in rows]}
 
@@ -442,7 +455,7 @@ def group_bot_claim(gid:str,bid:str,authorization:str=Header(default='')):
         if trigger<=max(since,last[0]) or now-last[1]<20 or c.execute('SELECT 1 FROM group_bots WHERE gid=? AND claim_token!=\'\' AND last_claim>?',(gid,now-120)).fetchone():return {'job':None}
         # One active reply at a time, and only for a new human message. No bot-to-bot loops.
         token=secrets.token_urlsafe(32);c.execute('UPDATE group_bots SET claim_token=\'\' WHERE gid=?',(gid,));c.execute('UPDATE group_bots SET last_trigger=?,last_claim=?,claim_token=?,claim_fingerprint=? WHERE id=?',(trigger,now,token,fingerprint,bid))
-        rows=c.execute('''SELECT coalesce(b.name,u.name) name,m.content,m.bot_id FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND length(trim(m.content))>0 AND m.sender IN (SELECT uid FROM group_members WHERE gid=? AND accepted=1 AND ai_allowed=1) ORDER BY m.id DESC LIMIT 20''',(gid,since,gid)).fetchall()[::-1]
+        rows=c.execute('''SELECT CASE WHEN m.anonymous=1 THEN '匿名成员' ELSE coalesce(b.name,u.name) END name,m.content,m.bot_id FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND length(trim(m.content))>0 AND m.sender IN (SELECT uid FROM group_members WHERE gid=? AND accepted=1 AND ai_allowed=1) ORDER BY m.id DESC LIMIT 20''',(gid,since,gid)).fetchall()[::-1]
         return {'job':{'token':token,'messages':[{'name':r['name'],'content':r['content'][:600],'ai':bool(r['bot_id'])} for r in rows]}}
 
 @app.post('/groups/{gid}/ai/{bid}/reply')
