@@ -57,6 +57,10 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS group_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, gid TEXT NOT NULL REFERENCES chat_groups(id), sender TEXT NOT NULL REFERENCES users(id), nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, UNIQUE(gid,sender,nonce));
     CREATE INDEX IF NOT EXISTS group_msg_idx ON group_messages(gid,id);
     ''')
+    # NULL identifies older rows that predate the photo/sticker distinction.
+    for table in ('messages','group_messages'):
+        if 'sticker' not in {r['name'] for r in c.execute('PRAGMA table_info('+table+')')}:
+            c.execute('ALTER TABLE '+table+' ADD COLUMN sticker INTEGER')
 
 def fail(code, msg):
     raise HTTPException(code, msg)
@@ -102,6 +106,7 @@ class Send(Peer):
     nonce: str = Field(min_length=16,max_length=64)
     content: str = Field(default='',max_length=4000)
     image: str = Field(default='',max_length=850000)
+    sticker: bool = False
 
 class GroupCreate(BaseModel):
     name: str = Field(min_length=1,max_length=40)
@@ -114,6 +119,7 @@ class GroupSend(BaseModel):
     nonce: str = Field(min_length=16,max_length=64)
     content: str = Field(default='',max_length=4000)
     image: str = Field(default='',max_length=850000)
+    sticker: bool = False
 
 def pair(a,b):
     return tuple(sorted((a,b)))
@@ -235,7 +241,7 @@ def send(p:Send,authorization:str=Header(default='')):
                 fail(429,'该账号图片储存已达上限')
             if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages)+(SELECT coalesce(sum(length(image)),0) FROM group_messages)').fetchone()[0]+len(image)>40000000:
                 fail(429,'服务器图片储存已达上限')
-        c.execute('INSERT OR IGNORE INTO messages(sender,recipient,nonce,content,image,t) VALUES(?,?,?,?,?,?)',(a,b,p.nonce,text,image,int(time.time()*1000)))
+        c.execute('INSERT OR IGNORE INTO messages(sender,recipient,nonce,content,image,t,sticker) VALUES(?,?,?,?,?,?,?)',(a,b,p.nonce,text,image,int(time.time()*1000),int(bool(image and p.sticker))))
         row=c.execute('SELECT * FROM messages WHERE sender=? AND nonce=? AND recipient=?',(a,p.nonce,b)).fetchone()
         if not row:fail(409,'请重试发送')
         return dict(row)
@@ -342,5 +348,5 @@ def group_send(gid:str,p:GroupSend,authorization:str=Header(default='')):
         if image:
             if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages WHERE sender=?)+(SELECT coalesce(sum(length(image)),0) FROM group_messages WHERE sender=?)',(a,a)).fetchone()[0]+len(image)>10000000:fail(429,'该账号图片储存已达上限')
             if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages)+(SELECT coalesce(sum(length(image)),0) FROM group_messages)').fetchone()[0]+len(image)>40000000:fail(429,'服务器图片储存已达上限')
-        c.execute('INSERT INTO group_messages(gid,sender,nonce,content,image,t) VALUES(?,?,?,?,?,?)',(gid,a,p.nonce,text,image,int(time.time()*1000)))
+        c.execute('INSERT INTO group_messages(gid,sender,nonce,content,image,t,sticker) VALUES(?,?,?,?,?,?,?)',(gid,a,p.nonce,text,image,int(time.time()*1000),int(bool(image and p.sticker))))
         return dict(c.execute('SELECT * FROM group_messages WHERE gid=? AND sender=? AND nonce=?',(gid,a,p.nonce)).fetchone())
