@@ -11,6 +11,29 @@ from main import app
 
 
 class OnlineTest(unittest.TestCase):
+    def test_groups(self):
+        c=TestClient(app)
+        a,b,d,x=[c.post('/register',json={'name':n}).json() for n in ('GroupA','GroupB','GroupC','Outsider')]
+        def h(u):return {'Authorization':'Bearer '+u['token']}
+        def post(u,path,body):return c.post(path,json=body,headers=h(u))
+        for p in (b,d):
+            self.assertEqual(post(a,'/request',{'peer':p['id']}).status_code,200)
+            self.assertEqual(post(p,'/accept',{'peer':a['id']}).status_code,200)
+        g=post(a,'/groups',{'name':'Friends','peers':[b['id'],d['id']]});self.assertEqual(g.status_code,200);gid=g.json()['id'];base='/groups/'+gid
+        self.assertEqual(c.get(base+'/messages',headers=h(b)).status_code,403)
+        self.assertEqual(c.get(base+'/messages',headers=h(x)).status_code,403)
+        self.assertEqual(post(a,base+'/send',{'nonce':'before-accept-000','content':'private before join'}).status_code,200)
+        for p in (b,d):self.assertEqual(post(p,base+'/accept',{}).status_code,200)
+        self.assertEqual(c.get(base+'/messages',headers=h(b)).json()['messages'],[])
+        img='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XfxsAAAAASUVORK5CYII='
+        msg=post(a,base+'/send',{'nonce':'after-accept-0000','content':'hello','image':img});self.assertEqual(msg.status_code,200)
+        rows=c.get(base+'/messages',headers=h(b)).json()['messages'];self.assertEqual(rows[0]['image'],img);self.assertEqual(rows[0]['sender_name'],'GroupA')
+        self.assertTrue(any(r['cursor']>=msg.json()['id'] for r in c.get(base+'/receipts',headers=h(a)).json()['readers']))
+        self.assertEqual(post(b,'/block',{'peer':a['id']}).status_code,200)
+        self.assertEqual(c.get(base+'/messages',headers=h(b)).json()['messages'],[])
+        self.assertEqual(post(b,base+'/leave',{}).status_code,200)
+        self.assertEqual(post(b,base+'/send',{'nonce':'after-leave-00000','content':'no'}).status_code,403)
+
     def test_friend_permissions(self):
         c = TestClient(app)
         def register(name):
