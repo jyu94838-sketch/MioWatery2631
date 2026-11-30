@@ -74,6 +74,8 @@ class User:
         self.client = None
         self.cred = None
         self.last_check = 0.0
+        self.reauth_required = False
+        self.refresh_lock = asyncio.Lock()
         self.login_task = None
         self.login_state = "idle"  # idle / starting / waiting / connected / error
         self.login_qr = ""
@@ -147,20 +149,34 @@ async def open_client(u, cred):
     cli = Client(credential=cred, device_path=u.device)
     await cli.__aenter__()
     u.client, u.cred = cli, cred
+    u.reauth_required = False
+    u.last_check = 0.0
 
 
 async def ensure_fresh(u):
     """登录态过期就自动刷新，最多每 30 分钟检查一次。"""
-    if not u.client or time.time() - u.last_check < 1800:
-        return
-    u.last_check = time.time()
-    try:
-        if await u.client.login.check_expired():
-            fresh = await u.client.login.refresh_credential()
-            save_cred(u, fresh)
-            await open_client(u, fresh)
-    except Exception as e:
-        print("refresh failed:", u.uid, type(e).__name__)
+    if not u.client or u.reauth_required:return
+    async with u.refresh_lock:
+        if not u.client or u.reauth_required or time.time()-u.last_check<1800:return
+        cli=u.client
+        try:
+            expired=await cli.login.check_expired()
+        except Exception as e:
+            u.last_check=time.time()-1740
+            print("credential check failed:",type(e).__name__)
+            return
+        if u.client is not cli:return
+        u.last_check=time.time()
+        if not expired:return
+        try:
+            fresh=await cli.login.refresh_credential()
+            if u.client is not cli:return
+            save_cred(u,fresh)
+            await open_client(u,fresh)
+            u.last_check=time.time()
+        except Exception as e:
+            if u.client is cli or u.client is None:u.reauth_required=True
+            print("credential refresh failed:",type(e).__name__)
 
 
 @asynccontextmanager
@@ -279,6 +295,8 @@ async def need(u):
     if u.client is None:
         raise HTTPException(401, "not_logged_in")
     await ensure_fresh(u)
+    if u.reauth_required or u.client is None:
+        raise HTTPException(401, "not_logged_in")
     return u.client
 
 
@@ -337,7 +355,8 @@ async def health():
 
 @app.get("/api/music/status")
 async def status(u: User = Depends(auth)):
-    return {"connected": u.client is not None, "musicid": str(getattr(u.cred, "musicid", "")) if u.cred else ""}
+    if u.client is not None:await ensure_fresh(u)
+    return {"connected": u.client is not None and not u.reauth_required, "musicid": str(getattr(u.cred, "musicid", "")) if u.cred and not u.reauth_required else ""}
 
 
 # ---------------------------------------------------------------- 扫码登录
@@ -384,8 +403,10 @@ async def login_start(u: User = Depends(auth)):
 
 @app.get("/api/music/login/status")
 async def login_status(u: User = Depends(auth)):
-    state = "connected" if u.client is not None and u.login_state != "waiting" else u.login_state
-    return {"state": state, "error": u.login_err}
+    if u.login_state in ("starting","waiting"):
+        return {"state":u.login_state,"error":u.login_err}
+    state = "error" if u.reauth_required else "connected" if u.client is not None else u.login_state
+    return {"state": state, "error": "登录已过期，请重新扫码" if u.reauth_required else u.login_err}
 
 
 @app.post("/api/music/logout")
@@ -394,6 +415,8 @@ async def logout(u: User = Depends(auth)):
         u.login_task.cancel()
     await close_client(u)
     u.cred = None
+    u.reauth_required = False
+    u.last_check = 0.0
     u.login_state = "idle"
     try:
         u.cred_file.unlink()
@@ -545,6 +568,7 @@ def variants(url):
 async def stream(token: str, request: Request):
     data = read_token(token)
     u = BY_ID[data["u"]]  # 播放地址只用签发它的那个用户的登录态去取
+    await need(u)
     if u.public_created:
         throttle("all", "public-stream", 240, 60)
         throttle(u.uid, "public-stream-user", 40, 60)
@@ -573,6 +597,9 @@ async def stream(token: str, request: Request):
             print("stream upstream status", r.status_code, v.split("?")[0])
             await r.aclose()
             await http.aclose()
+            if r.status_code in (401,403):
+                URL_CACHE.pop(token,None)
+                raise HTTPException(403,"QQ 音乐音源服务拒绝播放，请确认账号授权或在 QQ 音乐官方客户端播放")
             continue
         out = {k: r.headers[k] for k in ("content-length", "content-range", "accept-ranges") if k in r.headers}
         out.setdefault("accept-ranges", "bytes")
