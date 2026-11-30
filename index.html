@@ -8330,7 +8330,7 @@ function qqNormalizeBase(raw){const value=String(raw||'').trim();if(!value)retur
 const qqCustomMode=()=>msM().qqMode==='custom'||(msM().qqMode!=='managed'&&!!msM().qq);
 // Keep per-browser generated keys out of exported chat/character backups.
 const qqCfg=()=>{if(qqCustomMode()){const c=msM().qq||{};return{base:qqNormalizeBase(c.base),key:String(c.key||'').trim(),managed:false}}const key=qqManagedKey();return {base:QQ_MANAGED_BASE,key,managed:true}};
-const qqOn=()=>{const c=qqCfg();return !!(c.base&&c.key)};
+const qqOn=()=>{const c=qqCfg();return !msM().qqSignedOut&&!!(c.base&&c.key)};
 const qqBase=()=>String(qqCfg().base||'').replace(/\/+$/,'');
 function qqPlaybackURL(value,base){if(!value)return'';try{const v=String(value);const u=new URL(v.startsWith('/api/music/')?base+v:v,base+'/');if(!/^https?:$/.test(u.protocol)||u.username||u.password)return'';if(location.protocol==='https:'&&u.protocol!=='https:')return'';return u.href}catch(_){return''}}
 async function qqApi(path,body){
@@ -8358,7 +8358,7 @@ async function qqEnroll(){
 }
 async function msAutoQQ(force=false){
  if(MS.qqAutoBusy||document.querySelector('.ms-qr'))return;
- if(!force&&MS.qqAutoAttempted)return;
+ if(!force&&(MS.qqAutoAttempted||msM().qqSignedOut))return;
  if(qqCustomMode())return;
  MS.qqAutoAttempted=true;MS.qqAutoBusy=true;MS.qqAutoError='';let login=false;
  try{
@@ -8366,7 +8366,7 @@ async function msAutoQQ(force=false){
   let s;
   try{s=await qqApi('status')}catch(e){if(qqCustomMode())return;if(e.status!==401||e.detail==='not_logged_in')throw e;localStorage.removeItem(QQ_MANAGED_STORAGE);msM().disc=null;save();await qqEnroll();if(qqCustomMode())return;s=await qqApi('status')}
   if(qqCustomMode())return;MS.qqConnected=!!s.connected;
-  if(s.connected){MS.discErr='';msLoadDisc(true)}else{MS.discErr='';login=true}
+  if(s.connected){msM().qqSignedOut=false;save();MS.discErr='';msLoadDisc(true)}else{MS.discErr='';login=true}
  }catch(e){if(!qqCustomMode()){MS.qqAutoError=e.name==='AbortError'?'音乐连接超时，请重试':e instanceof TypeError?'无法连接音乐后端，请稍后重试':(e.message||'QQ 音乐连接失败');MS.qqConnected=false}}
  finally{MS.qqAutoBusy=false;msRender()}
  if(login&&!qqCustomMode()){if($('#v-music').classList.contains('on'))msQQLogin();else MS.qqAutoAttempted=false}
@@ -8457,10 +8457,18 @@ async function msQQAsk(){
   const base=qqNormalizeBase(r[0]),key=r[1].trim();
   if(!base||!key)return toast('地址和密钥都要填');
   if(location.protocol==='https:'&&!base.startsWith('https://'))return toast('旧后端需要使用 HTTPS 地址');
-  qqClearPages();msM().qq={base,key};msM().qqMode='custom';msM().disc=null;MS.discErr='';MS.qqConnected=false;save();msQQTest(true)
+  qqClearPages();msM().qq={base,key};msM().qqMode='custom';msM().qqSignedOut=false;msM().disc=null;MS.discErr='';MS.qqConnected=false;save();msQQTest(true)
 }
-function msQQUseManaged(){if(!confirm('切换到内置扫码服务？原有后端地址和密钥会保留，可随时切回。'))return;qqClearPages();msM().qqMode='managed';msM().disc=null;MS.discErr='';MS.qqConnected=false;MS.qqAutoAttempted=false;save();msRender();msAutoQQ(true)}
-function msQQUseCustom(){const c=msM().qq;if(!c||!qqNormalizeBase(c.base)||!String(c.key||'').trim())return msQQAsk();qqClearPages();msM().qqMode='custom';msM().disc=null;MS.discErr='';MS.qqConnected=false;save();msRender();msQQTest(true)}
+function msQQUseManaged(){if(!confirm('切换到内置扫码服务？原有后端地址和密钥会保留，可随时切回。'))return;qqClearPages();msM().qqMode='managed';msM().qqSignedOut=false;msM().disc=null;MS.discErr='';MS.qqConnected=false;MS.qqAutoAttempted=false;save();msRender();msAutoQQ(true)}
+function msQQUseCustom(){const c=msM().qq;if(!c||!qqNormalizeBase(c.base)||!String(c.key||'').trim())return msQQAsk();qqClearPages();msM().qqMode='custom';msM().qqSignedOut=false;msM().disc=null;MS.discErr='';MS.qqConnected=false;save();msRender();msQQTest(true)}
+let qqLogoutBusy=false;
+async function msQQLogout(){
+ if(qqLogoutBusy||MS.qqAutoBusy||document.querySelector('.ms-qr'))return toast('请等待当前音乐连接操作结束');
+ const cfg=qqCfg(),scope=qqScope();if(msM().qqSignedOut||!cfg.key)return toast('当前没有已连接的 QQ 音乐账号');
+ if(!(await msDlg(cfg.managed?'退出 QQ 音乐账号？':'断开本机 QQ 音乐连接？',cfg.managed?'退出后可重新扫码登录，本地资料库、收藏和已导入的歌曲不会删除。':'只断开当前设备的连接，不影响共用后端的其他用户。原有连接配置会保留。',[],'退出')))return;
+ if(scope!==qqScope()||qqLogoutBusy)return;qqLogoutBusy=true;
+ try{if(cfg.managed)await qqApi('logout',{});if(scope!==qqScope())return;qqClearPages();msM().qqSignedOut=true;msM().disc=null;MS.qqConnected=false;MS.qqAutoAttempted=true;MS.qqAutoError='';MS.discErr='';MS.qqSongs=[];MS.sub=null;MS.qqQueueJob=null;MS.qqPlayTicket=(MS.qqPlayTicket||0)+1;MS.sid++;MS.results=[];MS.loading=0;MS.err='';if(MS.cur?.src==='qq'){MSA.pause();MSA.removeAttribute('src');MSA.load();MS.cur=null;MS.queue=[];MS.playing=false}save();msRender();toast(cfg.managed?'已退出 QQ 音乐账号':'已断开本机连接')}catch(e){toast(e.message||'退出失败，请重试')}finally{qqLogoutBusy=false}
+}
 function msQQSetup(){
   if(qqCustomMode())return msSheetW([{label:'当前：原有自定义后端'},{label:'测试原有后端',run:()=>msQQTest(true)},{label:'使用原有后端扫码登录',run:msQQLogin},{label:'修改后端地址与密钥',run:msQQAsk},{label:'切换到内置扫码服务（保留原配置）',run:msQQUseManaged},{label:'取消'}]);
   if(!qqOn()||MS.qqConnected!==true)return msSheetW([{label:'内置服务扫码登录 QQ 音乐',run:()=>msAutoQQ(true)},{label:'使用原有自定义后端',run:msQQUseCustom},{label:'取消'}]);
@@ -8468,13 +8476,13 @@ function msQQSetup(){
     {label:'测试连接',run:()=>msQQTest()},
     {label:'扫码登录 QQ 音乐',run:msQQLogin},
     {label:'使用原有自定义后端',run:msQQUseCustom},
-    {label:qqCfg().managed?'退出 QQ 音乐账号':'断开连接',danger:1,run:async()=>{try{if(qqCfg().managed){await qqApi('logout',{});MS.qqConnected=false}else msM().qq=null;qqClearPages();msM().disc=null;MS.discErr='';save();msRender();toast('已断开')}catch(e){toast(e.message)}}},
+    {label:'退出 QQ 音乐账号',danger:1,run:msQQLogout},
     {label:'取消'}
   ])
 }
 async function msQQTest(load){
  const scope=qqScope();try{const s=await qqApi('status');if(scope!==qqScope())return;
-  MS.qqConnected=!!s.connected;
+  MS.qqConnected=!!s.connected;if(s.connected){msM().qqSignedOut=false;save()}
   if(!s.connected){toast('后端可用，但还没有登录 QQ 音乐');msQQLogin();return}
   toast('已连接 QQ 音乐');if(load){MS.discErr='';msLoadDisc(true)}
  }catch(e){toast(e.message)}
@@ -8492,7 +8500,7 @@ async function msQQLogin(){
    await new Promise(z=>setTimeout(z,2000));if(!alive)return;if(scope!==qqScope())return close();
    const s=await qqApi('login/status');
    if(scope!==qqScope())return close();
-   if(s.state==='connected'){if(qqCfg().managed)MS.qqConnected=true;qqClearPages();msM().disc=null;save();toast('QQ 音乐已连接');close();MS.discErr='';msRender();msLoadDisc(true);return}
+   if(s.state==='connected'){if(qqCfg().managed)MS.qqConnected=true;qqClearPages();msM().qqSignedOut=false;msM().disc=null;save();toast('QQ 音乐已连接');close();MS.discErr='';msRender();msLoadDisc(true);return}
    if(s.state==='error'){ov.querySelector('p').textContent='二维码已失效，请关闭后重新获取';return}
   }
  }catch(e){if(alive)ov.querySelector('p').textContent=e.message}
@@ -8727,7 +8735,7 @@ async function msLinkImport(){
   msM().lib.unshift({id:'u'+uid(),title:r2[0].trim()||'未命名',artist:r2[1].trim()||'未知艺人',album:'',art:'',src:'url',url:u});save();toast('已导入');MS.tab=3;MS.sub=null;msRender();
 }
 const msImport=()=>msSheetW([{label:'从文件导入',run:msFilePick},{label:'从链接导入',run:msLinkImport},{label:'取消'}]);
-const msLibMore=()=>msSheetW([{label:'QQ 音乐连接',run:msQQSetup},{label:'从文件导入',run:msFilePick},{label:'从链接导入',run:msLinkImport},{label:'清空资料库',danger:1,run:async()=>{if(!(await msConfirm('清空资料库？','导入的文件也会一起删除。')))return;msM().lib.forEach(o=>{if(o.src==='file')msDel(o.fileKey).catch(()=>{})});msM().lib=[];save();MS.sub=null;msRender()}},{label:'取消'}]);
+const msLibMore=()=>msSheetW([{label:'QQ 音乐连接',run:msQQSetup},{label:qqCustomMode()?'断开本机 QQ 音乐连接':'退出 QQ 音乐账号',danger:1,run:msQQLogout},{label:'从文件导入',run:msFilePick},{label:'从链接导入',run:msLinkImport},{label:'清空资料库',danger:1,run:async()=>{if(!(await msConfirm('清空资料库？','导入的文件也会一起删除。')))return;msM().lib.forEach(o=>{if(o.src==='file')msDel(o.fileKey).catch(()=>{})});msM().lib=[];save();MS.sub=null;msRender()}},{label:'取消'}]);
 MSA.addEventListener('play',()=>{MS.playing=true;if(kaA)kaA.pause();kaStatus();msRender()});
 MSA.addEventListener('pause',()=>{MS.playing=false;if(S.cfg.keepAlive)keepAlive(true);msRender()});
 MSA.addEventListener('ended',()=>{if(MS.unlocking)return;msNext(1,true)});
