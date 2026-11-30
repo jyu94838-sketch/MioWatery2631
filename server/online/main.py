@@ -52,6 +52,10 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL, nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, read_at INTEGER, UNIQUE(sender,nonce));
     CREATE INDEX IF NOT EXISTS pair_messages ON messages(sender,recipient,id);
     CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, bucket INTEGER NOT NULL, n INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS chat_groups(id TEXT PRIMARY KEY, name TEXT NOT NULL, creator TEXT NOT NULL REFERENCES users(id));
+    CREATE TABLE IF NOT EXISTS group_members(gid TEXT NOT NULL REFERENCES chat_groups(id), uid TEXT NOT NULL REFERENCES users(id), inviter TEXT NOT NULL REFERENCES users(id), accepted INTEGER NOT NULL DEFAULT 0, joined_after INTEGER NOT NULL DEFAULT 0, read_cursor INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(gid,uid));
+    CREATE TABLE IF NOT EXISTS group_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, gid TEXT NOT NULL REFERENCES chat_groups(id), sender TEXT NOT NULL REFERENCES users(id), nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, UNIQUE(gid,sender,nonce));
+    CREATE INDEX IF NOT EXISTS group_msg_idx ON group_messages(gid,id);
     ''')
 
 def fail(code, msg):
@@ -95,6 +99,18 @@ class Peer(BaseModel):
     peer: str = Field(min_length=16,max_length=16)
 
 class Send(Peer):
+    nonce: str = Field(min_length=16,max_length=64)
+    content: str = Field(default='',max_length=4000)
+    image: str = Field(default='',max_length=850000)
+
+class GroupCreate(BaseModel):
+    name: str = Field(min_length=1,max_length=40)
+    peers: list[str] = Field(min_length=2,max_length=11)
+
+class GroupInvite(BaseModel):
+    peers: list[str] = Field(min_length=1,max_length=11)
+
+class GroupSend(BaseModel):
     nonce: str = Field(min_length=16,max_length=64)
     content: str = Field(default='',max_length=4000)
     image: str = Field(default='',max_length=850000)
@@ -212,14 +228,119 @@ def send(p:Send,authorization:str=Header(default='')):
         if existing:return dict(existing)
         if c.execute('PRAGMA page_count').fetchone()[0]*c.execute('PRAGMA page_size').fetchone()[0]>65000000:
             fail(429,'服务器储存空间不足，请联系站长')
-        if c.execute('SELECT count(*) FROM messages WHERE sender=?',(a,)).fetchone()[0]>=10000:
+        if c.execute('SELECT (SELECT count(*) FROM messages WHERE sender=?)+(SELECT count(*) FROM group_messages WHERE sender=?)',(a,a)).fetchone()[0]>=10000:
             fail(429,'该账号消息储存已达上限')
         if image:
-            if c.execute('SELECT coalesce(sum(length(image)),0) FROM messages WHERE sender=?',(a,)).fetchone()[0]+len(image)>10000000:
+            if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages WHERE sender=?)+(SELECT coalesce(sum(length(image)),0) FROM group_messages WHERE sender=?)',(a,a)).fetchone()[0]+len(image)>10000000:
                 fail(429,'该账号图片储存已达上限')
-            if c.execute('SELECT coalesce(sum(length(image)),0) FROM messages').fetchone()[0]+len(image)>40000000:
+            if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages)+(SELECT coalesce(sum(length(image)),0) FROM group_messages)').fetchone()[0]+len(image)>40000000:
                 fail(429,'服务器图片储存已达上限')
         c.execute('INSERT OR IGNORE INTO messages(sender,recipient,nonce,content,image,t) VALUES(?,?,?,?,?,?)',(a,b,p.nonce,text,image,int(time.time()*1000)))
         row=c.execute('SELECT * FROM messages WHERE sender=? AND nonce=? AND recipient=?',(a,p.nonce,b)).fetchone()
         if not row:fail(409,'请重试发送')
         return dict(row)
+
+# Human groups use distinct membership and message tables. Invitations require consent;
+# blocked users' messages are excluded in both directions, including in shared groups.
+def group_member(c,gid,a):
+    m=c.execute('SELECT * FROM group_members WHERE gid=? AND uid=? AND accepted=1',(gid,a)).fetchone()
+    if not m:fail(403,'你尚未加入此群聊')
+    return m
+
+def invite_group(c,gid,a,peers):
+    ids=list(dict.fromkeys(str(x).upper() for x in peers))
+    if not ids or a in ids:fail(400,'请选择其他好友')
+    existing={m[0] for m in c.execute('SELECT uid FROM group_members WHERE gid=?',(gid,))}
+    fresh=[b for b in ids if b not in existing]
+    if len(existing)+len(fresh)>12:fail(400,'群聊最多 12 人（含邀请）')
+    for b in fresh:
+        require_friend(c,a,b)
+        if c.execute('SELECT count(*) FROM group_members WHERE uid=?',(b,)).fetchone()[0]>=30:fail(429,'对方群聊数量已达上限')
+        if any(blocked(c,b,x) for x in existing):fail(403,'该好友暂时无法加入群聊')
+        c.execute('INSERT INTO group_members(gid,uid,inviter) VALUES(?,?,?)',(gid,b,a))
+        existing.add(b)
+
+@app.get('/groups')
+def groups(authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id']
+        rows=c.execute('''SELECT g.id,g.name,m.accepted,m.inviter,u.name inviter_name,
+        (SELECT count(*) FROM group_members x WHERE x.gid=g.id AND x.accepted=1) member_count,
+        (SELECT count(*) FROM group_messages x WHERE x.gid=g.id AND x.id>m.read_cursor AND x.sender!=m.uid AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.owner=m.uid AND b.peer=x.sender) OR (b.peer=m.uid AND b.owner=x.sender))) unread
+        FROM group_members m JOIN chat_groups g ON g.id=m.gid JOIN users u ON u.id=m.inviter WHERE m.uid=?''',(a,)).fetchall()
+        return {'groups':[dict(r) for r in rows if r['accepted'] or not blocked(c,a,r['inviter'])]}
+
+@app.post('/groups')
+def create_group(p:GroupCreate,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];rate(c,'group-create:'+a,5,3600)
+        if len(set(x.upper() for x in p.peers))<2:fail(400,'至少选择两位好友')
+        if c.execute('SELECT count(*) FROM group_members WHERE uid=?',(a,)).fetchone()[0]>=30:fail(429,'群聊数量已达上限')
+        gid='G'+secrets.token_hex(12).upper();name=p.name.strip() or '联机群聊'
+        c.execute('INSERT INTO chat_groups VALUES(?,?,?)',(gid,name,a))
+        c.execute('INSERT INTO group_members(gid,uid,inviter,accepted) VALUES(?,?,?,1)',(gid,a,a))
+        invite_group(c,gid,a,p.peers)
+        return {'id':gid,'name':name,'accepted':1}
+
+@app.get('/groups/{gid}/members')
+def group_members(gid:str,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];group_member(c,gid,a)
+        rows=c.execute('SELECT u.id,u.name,u.avatar,m.accepted FROM group_members m JOIN users u ON u.id=m.uid WHERE m.gid=? AND (m.accepted=1 OR m.inviter=?)',(gid,a)).fetchall()
+        return {'members':[dict(r) for r in rows if not blocked(c,a,r['id'])]}
+
+@app.post('/groups/{gid}/invite')
+def group_invite(gid:str,p:GroupInvite,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];group_member(c,gid,a);rate(c,'group-invite:'+a,15,3600);invite_group(c,gid,a,p.peers);return {'ok':True}
+
+@app.post('/groups/{gid}/accept')
+def group_accept(gid:str,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];m=c.execute('SELECT * FROM group_members WHERE gid=? AND uid=? AND accepted=0',(gid,a)).fetchone()
+        if not m:fail(403,'没有待处理的群邀请')
+        require_friend(c,a,m['inviter'])
+        group_member(c,gid,m['inviter'])
+        if any(blocked(c,a,x[0]) for x in c.execute('SELECT uid FROM group_members WHERE gid=? AND accepted=1',(gid,))):fail(403,'当前无法加入此群')
+        cursor=c.execute('SELECT coalesce(max(id),0) FROM group_messages WHERE gid=?',(gid,)).fetchone()[0]
+        c.execute('UPDATE group_members SET accepted=1,joined_after=?,read_cursor=? WHERE gid=? AND uid=?',(cursor,cursor,gid,a));return {'ok':True}
+
+@app.post('/groups/{gid}/leave')
+def group_leave(gid:str,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];c.execute('DELETE FROM group_members WHERE gid=? AND uid=?',(gid,a));c.execute('DELETE FROM group_members WHERE gid=? AND inviter=? AND accepted=0',(gid,a));return {'ok':True}
+
+def group_visible_sql():
+    return 'NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.owner=? AND b.peer=m.sender) OR (b.peer=? AND b.owner=m.sender))'
+
+@app.get('/groups/{gid}/messages')
+def group_messages(gid:str,after:int=0,before:int=0,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];member=group_member(c,gid,a);joined=member['joined_after'];cap=20
+        sql='SELECT m.*,u.name sender_name,u.avatar sender_avatar FROM group_messages m JOIN users u ON u.id=m.sender WHERE m.gid=? AND m.id>? AND '+group_visible_sql()
+        if after:rows=c.execute(sql+' AND m.id>? ORDER BY m.id LIMIT ?',(gid,joined,a,a,after,cap)).fetchall()
+        else:rows=c.execute(sql+' AND (?=0 OR m.id<?) ORDER BY m.id DESC LIMIT ?',(gid,joined,a,a,before,before,cap)).fetchall()[::-1]
+        if rows and not before:c.execute('UPDATE group_members SET read_cursor=max(read_cursor,?) WHERE gid=? AND uid=?',(rows[-1]['id'],gid,a))
+        return {'messages':[dict(r) for r in rows],'more':len(rows)==cap}
+
+@app.get('/groups/{gid}/receipts')
+def group_receipts(gid:str,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];group_member(c,gid,a)
+        return {'readers':[{'joined_after':r['joined_after'],'cursor':r['read_cursor']} for r in c.execute('SELECT * FROM group_members WHERE gid=? AND accepted=1 AND uid!=?',(gid,a)) if not blocked(c,a,r['uid'])]}
+
+@app.post('/groups/{gid}/send')
+def group_send(gid:str,p:GroupSend,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];group_member(c,gid,a);rate(c,'send:'+a,50)
+        text=p.content.strip();image=safe_image(p.image)
+        if not (text or image):fail(400,'不能发送空消息')
+        row=c.execute('SELECT * FROM group_messages WHERE gid=? AND sender=? AND nonce=?',(gid,a,p.nonce)).fetchone()
+        if row:return dict(row)
+        if c.execute('PRAGMA page_count').fetchone()[0]*c.execute('PRAGMA page_size').fetchone()[0]>65000000:fail(429,'服务器储存空间不足，请联系站长')
+        if c.execute('SELECT (SELECT count(*) FROM messages WHERE sender=?)+(SELECT count(*) FROM group_messages WHERE sender=?)',(a,a)).fetchone()[0]>=10000:fail(429,'该账号消息储存已达上限')
+        if image:
+            if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages WHERE sender=?)+(SELECT coalesce(sum(length(image)),0) FROM group_messages WHERE sender=?)',(a,a)).fetchone()[0]+len(image)>10000000:fail(429,'该账号图片储存已达上限')
+            if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages)+(SELECT coalesce(sum(length(image)),0) FROM group_messages)').fetchone()[0]+len(image)>40000000:fail(429,'服务器图片储存已达上限')
+        c.execute('INSERT INTO group_messages(gid,sender,nonce,content,image,t) VALUES(?,?,?,?,?,?)',(gid,a,p.nonce,text,image,int(time.time()*1000)))
+        return dict(c.execute('SELECT * FROM group_messages WHERE gid=? AND sender=? AND nonce=?',(gid,a,p.nonce)).fetchone())
