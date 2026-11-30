@@ -3271,7 +3271,7 @@ setTimeout(function(){finish(false)},7600);
 <div id="modal"><div><textarea></textarea><div class="bt"><button class="btn no">取消</button><button class="btn fill ok">保存</button></div></div></div>
 <div id="toast"></div>
 
-<script src="online.js?v=6"></script>
+<script src="online.js?v=7"></script>
 <script>
 (async function(){
 
@@ -3651,13 +3651,12 @@ function ofSettings(){
     <div class="of-gh">每次回复字数（仅线下，番外不限制）</div><div class="of-g"><div class="of-r"><span>最少字数（0 = 不限）</span><input class="of-num" id="of-lmin" type="number" min="0" max="20000" value="${d.lenMin===undefined?150:d.lenMin}"></div><div class="of-r"><span>最多字数（0 = 不限）</span><input class="of-num" id="of-lmax" type="number" min="0" max="20000" value="${d.lenMax===undefined?400:d.lenMax}"></div></div>
     <div class="of-gh">记忆</div><div class="of-g"><label class="of-r"><span>自动总结记忆</span>${sw('of-sa',d.auto!==false)}</label><div class="of-r"><span>总结间隔（线下消息条数）</span><input class="of-num" id="of-ev" type="number" min="10" max="500" value="${d.every||30}"></div><div class="of-r of-tap" id="of-sumnow"><span>立即总结记忆</span><span class="v" id="of-sumv"></span></div><div class="of-r of-tap" id="of-memv"><span>查看 / 编辑记忆</span><span class="v" id="of-memc"></span></div></div>
     <div class="of-gh">世界书</div><div class="of-g"><div class="of-r of-tap" id="of-wbo"><span>生效的世界书</span><span class="v" id="of-wbv">${wbTxt()}</span></div></div>
-    <div class="of-gh">剧情图片</div><div class="of-g"><label class="of-r"><span>自动随机生图</span>${sw('of-auto-image',!!d.autoImage)}</label><div class="of-r of-tap" id="of-image"><span>现在生一张</span><span class="v">›</span></div><div class="of-r of-tap" id="of-upload-image"><span>上传图片让角色识图</span><span class="v">›</span></div></div><p class="of-hint">开启后，角色在剧情推进时偶尔生成插画（消耗生图 API 额度）；识图接口在小手机全局设置配置。</p>
+    <div class="of-gh">剧情图片</div><div class="of-g"><label class="of-r"><span>自动随机生图</span>${sw('of-auto-image',!!d.autoImage)}</label><div class="of-r of-tap" id="of-image"><span>现在生一张</span><span class="v">›</span></div></div><p class="of-hint">开启后，角色在剧情推进时偶尔生成插画（消耗生图 API 额度）。</p>
     ${fr?`<div class="of-gh">翻译</div><div class="of-g"><label class="of-r"><span>显示中文翻译</span>${sw('of-st',d.showTr!==false)}</label></div>`:''}
     <div class="of-gh">线下专属 CSS（与线上美化互不影响）</div><div class="of-g" style="padding:12px"><div class="of-chips" id="of-chips"></div><textarea class="of-css" id="of-css" spellcheck="false" placeholder="例如：.of-b{font-size:16px}">${esc((S.off&&S.off.css)||'')}</textarea><p class="of-hint">可用类名：.of-list .of-m .of-m.me .of-m.ta .of-n .of-na .of-b .of-q（对白下划线） .of-zh .of-or .of-bar .of-in .of-top .of-seg .of-pill .of-card</p><div class="of-ops"><button class="of-mini" id="of-cssa" type="button">保存并应用</button><button class="of-mini" id="of-cssn" type="button">另存为预设</button><button class="of-mini" id="of-cssd" type="button">删除预设</button><button class="of-mini" id="of-cssc" type="button">清空</button><button class="of-mini" id="of-cssi" type="button">导入</button><button class="of-mini" id="of-csse" type="button">导出</button></div></div></div>`;
   ov.querySelector('#of-ovx').onclick=()=>{ov.remove();ofRender()};
   ov.querySelector('#of-auto-image').onchange=e=>{d.autoImage=e.target.checked;save()};
   ov.querySelector('#of-image').onclick=()=>{if(mioOfImageJobs.has(d))return toast('正在生图');ov.remove();mioOfImage(false)};
-  ov.querySelector('#of-upload-image').onclick=()=>{ov.remove();mioOfflineUpload()};
   ov.querySelectorAll('#of-pov [data-k]').forEach(b=>b.onclick=()=>{d.pov=b.dataset.k;save();ov.querySelectorAll('#of-pov [data-k]').forEach(x=>x.classList.toggle('on',x===b));toast('下一次生成起生效')});
   {const lm=ov.querySelector('#of-lmin'),lx=ov.querySelector('#of-lmax'),fix=()=>{let a=Math.max(0,Math.min(20000,+lm.value||0)),b=Math.max(0,Math.min(20000,+lx.value||0));if(a&&b&&a>b)b=a;d.lenMin=a;d.lenMax=b;lm.value=a;lx.value=b;save()};lm.onchange=fix;lx.onchange=fix}
   ov.querySelector('#of-sa').onchange=e=>{d.auto=e.target.checked;save()};
@@ -5770,7 +5769,7 @@ function rApp(){
     renderFeedHome(b);
   }else {$('#v-app').classList.remove('feed-mode');b.innerHTML=profHTML('me');bindEmbeddedProfile()}
   if(T!==2)$('#v-app').classList.remove('feed-mode');
-  if(T===0)window.mioContactNotices?.();
+  if(T===0){window.mioContactNotices?.();window.mioRenderContactGroups?.()}
   if(T===0){const a=document.createElement('button');a.type='button';a.textContent='群聊';a.onclick=mioGroupList;$('#aact').prepend(a);const n=document.createElement('button');n.type='button';n.textContent='联机';n.onclick=()=>{try{initMioOnline();if(!window.mioOnlineOpen)return toast('联机模块加载失败，请刷新页面后重试');window.mioOnlineOpen()}catch(e){toast('联机打开失败：'+e.message)}};$('#aact').prepend(n)}
 }
 function feedIcon(name){
@@ -11693,6 +11692,16 @@ function mioGroupBaseStyles(){
 }
 function mioGroupOpen(g){mioGroupId=g.id;if(stack[stack.length-1]==='mio-group')mioGroupRender();else go('mio-group')}
 function mioGroupList(){iosSheet({title:'群聊',items:[{label:'＋ 新建群聊',run:()=>mioGroupEdit()},...mioGroups().map(g=>({label:g.name+'（'+mioMembers(g).length+' 位角色）',run:()=>mioGroupOpen(g)}))]})}
+window.mioRenderContactGroups=()=>{
+ const body=$('#abody');if(!body||$('#atitle').textContent!=='联系人')return;$('#mio-contact-groups')?.remove();const groups=mioGroups(),owner=S.activeUserProfile,root=document.createElement('div');root.id='mio-contact-groups';
+ root.innerHTML='<div class="sec" id="mio-contact-group-title" data-local="'+groups.length+'">群聊 '+groups.length+'</div><div id="mio-contact-local-group-rows"></div><div id="mio-contact-online-group-rows"></div>';
+ const rows=root.querySelector('#mio-contact-local-group-rows');
+ for(const g of groups){const members=mioMembers(g),r=document.createElement('div');r.className='row mio-contact-group-row';r.tabIndex=0;r.setAttribute('role','button');
+  const faces=document.createElement('div');faces.className='av mio-group-collage';const shown=members.slice(0,4);faces.dataset.count=String(shown.length);for(const p of shown){const cell=document.createElement('span');cell.innerHTML=av(p);faces.appendChild(cell)}if(!shown.length)faces.textContent='群';
+  const info=document.createElement('div');info.innerHTML='<p>'+esc(g.name||'群聊')+'</p><small>'+members.length+' 位角色</small>';r.append(faces,info);const open=()=>{if(owner===S.activeUserProfile&&mioGroups().includes(g))mioGroupOpen(g)};r.onclick=open;r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};rows.appendChild(r);
+ }
+ const next=[...body.children].filter(el=>el.classList.contains('sec'))[1];if(next)body.insertBefore(root,next);else body.appendChild(root);window.mioRenderOnlineContactGroups?.();
+};
 function mioGroupEdit(g){
  if(g&&mioGroupJobs.has(g.id))return toast('群聊正在回复，请稍等');
  const pool=momentBound();if(pool.length<2)return toast('请先添加至少两个当前账号的联系人');
@@ -14078,6 +14087,9 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 .mio-g-pick .ios-r input{width:20px;height:20px;flex:none;margin-left:auto;accent-color:#007aff}
 #gc-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #gc-plus{font-size:25px}
+.mio-contact-group-row .mio-group-collage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2px;padding:3px;box-sizing:border-box;background:var(--p)}
+.mio-contact-group-row .mio-group-collage[data-count="0"],.mio-contact-group-row .mio-group-collage[data-count="1"]{grid-template-columns:1fr;padding:0}
+.mio-contact-group-row .mio-group-collage span{display:grid;place-items:center;min-width:0;min-height:0;border-radius:5px;overflow:hidden;background:var(--av);font-size:13px}.mio-contact-group-row .mio-group-collage span img{width:100%;height:100%;object-fit:cover;display:block;border-radius:0}.mio-contact-group-row .mio-group-collage[data-count="2"] span{grid-row:1/span 2}
 #mio-image-viewer{position:fixed;inset:0;z-index:12000;background:#111;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);box-sizing:border-box}
 #mio-image-viewer .mio-image-tools{display:flex;align-items:center;gap:8px;padding:12px;flex:none}
 #mio-image-viewer button{background:#292929;color:#fff;border:0;border-radius:18px;padding:10px 13px;font-size:15px;white-space:nowrap}
