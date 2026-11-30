@@ -188,10 +188,11 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
     anonButton.hidden=!active.group;anonButton.textContent=p.anonymous?'匿名发送：开启（点击关闭）':'匿名发送：关闭（点击开启）';$n('net-ta').placeholder=active.group&&p.anonymous?'以匿名身份发送消息':'输入一条信息';
     if(more){const b=document.createElement('button');b.className='msg-more';b.textContent='查看更早的消息';b.onclick=loadOlder;box.appendChild(b)}
     records.forEach((m,i)=>{
-      const me=!m.bot_id&&m.sender===local().id,prev=records[i-1],next=records[i+1];
+      const me=!m.bot_id&&m.sender===local().id,prev=records[i-1];
       const day=t=>new Date(t).toDateString(),sender=x=>x.bot_id||x.sender;
-      const dayChanged=!prev||day(prev.t)!==day(m.t),first=dayChanged||sender(prev)!==sender(m),last=!next||day(next.t)!==day(m.t)||sender(next)!==sender(m);
+      const dayChanged=!prev||day(prev.t)!==day(m.t),first=dayChanged||sender(prev)!==sender(m);
       if(dayChanged){const d=document.createElement('div');d.className='dd';d.textContent=new Date(m.t).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});box.appendChild(d)}
+      if(m.t&&(!prev?.t||Math.floor(prev.t/60000)!==Math.floor(m.t/60000))){const d=document.createElement('div');d.className='wxt mio-chat-time';d.textContent=hm(m.t);box.appendChild(d)}
       const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');r.dataset.netId=m.id;
       const a=document.createElement('div');a.className='av';a.innerHTML=pic(m.anonymous?{name:'匿名'}:me?myProfile:active.group?{name:m.sender_name,avatar:m.sender_avatar}:active);
       if(p.avatar==='all')a.style.setProperty('visibility','visible','important');
@@ -209,7 +210,6 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
         if(m.content){const caption=document.createElement('div');caption.textContent=m.content;b.appendChild(caption)}
       }else b.textContent=m.content;
       bw.appendChild(b);
-      if(last){const t=document.createElement('span');t.className='tm';t.textContent=hm(m.t);bw.appendChild(t)}
       col.appendChild(bw);
       if(me&&p.receipts!==false){const s=document.createElement('span');s.className='mio-read-stamp';s.textContent=active.group?('已读 '+groupReaders.filter(x=>x.joined_after<m.id&&x.cursor>=m.id).length+' 人'):(m.read_at||m.id<=readThrough?'已读':'未读');bw.appendChild(s)}
       r.append(a,col);box.appendChild(r)
