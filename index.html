@@ -14088,6 +14088,13 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 #v-chat #msgs>.r>.col>.bw>.m:not(.stk):not(.image-msg),#v-mio-group #gc-msgs>.r>.col>.bw>.m:not(.stk):not(.image-msg){min-height:40px;box-sizing:border-box;min-width:0}
 #v-chat #msgs .r .col,#v-mio-group #gc-msgs .r .col{gap:2px}
 #v-chat #msgs .r.mio-no-avatar .col,#v-mio-group #gc-msgs .r.mio-no-avatar .col{max-width:85%}
+/* Group nickname occupies its own space above the avatar-aligned bubble. */
+#v-mio-group #gc-msgs>.r.ai:has(>.col>.nm),#v-mio-online-chat #net-msgs>.r.ai:has(>.col>.nm){padding-top:16px}
+#v-mio-group #gc-msgs>.r.ai:has(>.col>.nm)>.col,#v-mio-online-chat #net-msgs>.r.ai:has(>.col>.nm)>.col{position:relative}
+#v-mio-group #gc-msgs>.r.ai>.col>.nm,#v-mio-online-chat #net-msgs>.r.ai>.col>.nm{position:absolute;top:-17px;left:0;line-height:15px;width:max-content;max-width:min(65vw,280px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-mio-group #gc-msgs>.r.ai>.col>.bw:has(>.m:not(.stk):not(.image-msg)),#v-mio-online-chat #net-msgs>.r.ai:has(>.col>.nm)>.col>.bw:has(>.m:not(.stk):not(.image-msg)){min-height:40px;margin-top:0}
+#v-mio-group #gc-msgs>.r.ai>.col>.bw>.m:not(.stk):not(.image-msg),#v-mio-online-chat #net-msgs>.r.ai:has(>.col>.nm)>.col>.bw>.m:not(.stk):not(.image-msg){align-self:center}
+#v-mio-group #gc-msgs>.mio-group-typing>.col>.mio-typing-dots{margin-top:6px}
 .mio-search-count{padding:8px 16px;font-size:12px;color:var(--sub)}
 .mio-gs-q{width:100%;margin:8px 0;padding:10px;border-radius:12px;background:var(--p);color:var(--ink)}
 .mio-gs-results{max-height:55vh;overflow-y:auto}
