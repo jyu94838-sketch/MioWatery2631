@@ -3509,7 +3509,7 @@ async function mioOfImage(auto=false){
  const p=P(ofS().char),d=ofD();if(!p||!d||!d.msgs.length)return toast('先开始一段线下剧情');
  if(OF.busy||mioOfImageJobs.has(d))return toast('正在生成，请稍等');
  const msg=d.msgs[d.msgs.length-1],scene=d.msgs.slice(-8).map(m=>ofZh(m.content)).join('\n').slice(-4800);
- const text=auto?'':await askText('生成线下插画','补充画面要求（留空自动根据当前剧情生成）');
+ const text=String(d.imagePrompt||'');
  if(text===null||OF.busy||mioOfImageJobs.has(d)||ofD()!==d||!d.msgs.includes(msg))return;
  mioOfImageJobs.add(d);if(auto){d.autoImageAt=Date.now();d.autoImageTurns=0;save()}mioOfImageState();toast('正在生成线下插画…');
  try{
@@ -3524,13 +3524,13 @@ async function mioOfImage(auto=false){
   if(!d.msgs.includes(msg))return toast('原剧情已被重回，插画未加入');(msg.art||(msg.art=[])).push({src,prompt,t:Date.now()});
   await save();toast('线下插画已生成');
  }catch(e){toast('生图失败：'+e.message)}
- finally{mioOfImageJobs.delete(d);if($('#v-offline').classList.contains('on')&&ofD()===d&&ofS().tab!=='fan'&&!OF.busy){const ta=$('#of-ta'),draft=ta?.value||'';ofMainView();if($('#of-ta'))$('#of-ta').value=draft}}
+ finally{mioOfImageJobs.delete(d);if($('#v-offline').classList.contains('on')&&ofD()===d){mioOfImageState();if(ofS().tab!=='fan'&&!OF.busy){const ta=$('#of-ta'),draft=ta?.value||'';ofMainView();if($('#of-ta'))$('#of-ta').value=draft}}}
 }
-function mioOfImageState(){const b=$('#of-image');if(b){const v=b.querySelector('.v');if(v)v.textContent=mioOfImageJobs.has(ofD())?'生图中…':'›'}}
+function mioOfImageState(){const running=mioOfImageJobs.has(ofD()),b=$('#of-image'),list=$('#of-list');if(b){const v=b.querySelector('.v');if(v)v.textContent=running?'生图中…':'›'}if(list){$('#mio-of-image-progress')?.remove();if(running){const el=document.createElement('div');el.id='mio-of-image-progress';el.className='mio-image-progress';el.innerHTML='正在生成插画…<i></i>';list.appendChild(el);list.scrollTop=list.scrollHeight}}}
 function ofMainView(){
   const d=ofD(),box=$('#of-body');
   box.innerHTML=`<div class="of-list" id="of-list">${d.msgs.length?d.msgs.map(ofMsgHtml).join(''):'<p class="of-empty">线下场景还没开始。<br>写下你的动作或第一句话，或直接点发送，让 TA 先开场。</p>'}</div><div class="of-bar"><button id="of-re" type="button">重回</button><button id="of-cont" type="button">继续</button><button id="of-memb" type="button">记忆 ${d.mem.length}</button><button id="of-scn" type="button">第${d.sceneNo+1}幕</button><button id="of-set" type="button">设置</button></div><div class="of-in"><textarea id="of-ta" rows="1" placeholder="写下你的动作或对白…"></textarea><button id="of-send" type="button">${OF.busy&&OF.kind==='main'?'终止':'发送'}</button></div>`;
-  const l=$('#of-list');l.scrollTop=l.scrollHeight;
+  const l=$('#of-list');mioOfImageState();l.scrollTop=l.scrollHeight;
   if(OF.busy&&OF.kind==='main'&&OF.draw&&OF.dch===ofS().char){OF.draw(OF.lt);['#of-re','#of-cont'].forEach(q=>{const b=$(q);if(b)b.disabled=true})}
   const ta=$('#of-ta');ta.oninput=()=>{ta.style.height='auto';ta.style.height=Math.min(120,ta.scrollHeight)+'px'};
   $('#of-send').onclick=ofSend;$('#of-re').onclick=()=>ofRedoDlg();$('#of-cont').onclick=()=>ofGen('cont');$('#of-memb').onclick=ofMemMenu;$('#of-scn').onclick=ofSceneMenu;$('#of-set').onclick=ofSettings;
@@ -3650,12 +3650,13 @@ function ofSettings(){
     <div class="of-gh">每次回复字数（仅线下，番外不限制）</div><div class="of-g"><div class="of-r"><span>最少字数（0 = 不限）</span><input class="of-num" id="of-lmin" type="number" min="0" max="20000" value="${d.lenMin===undefined?150:d.lenMin}"></div><div class="of-r"><span>最多字数（0 = 不限）</span><input class="of-num" id="of-lmax" type="number" min="0" max="20000" value="${d.lenMax===undefined?400:d.lenMax}"></div></div>
     <div class="of-gh">记忆</div><div class="of-g"><label class="of-r"><span>自动总结记忆</span>${sw('of-sa',d.auto!==false)}</label><div class="of-r"><span>总结间隔（线下消息条数）</span><input class="of-num" id="of-ev" type="number" min="10" max="500" value="${d.every||30}"></div><div class="of-r of-tap" id="of-sumnow"><span>立即总结记忆</span><span class="v" id="of-sumv"></span></div><div class="of-r of-tap" id="of-memv"><span>查看 / 编辑记忆</span><span class="v" id="of-memc"></span></div></div>
     <div class="of-gh">世界书</div><div class="of-g"><div class="of-r of-tap" id="of-wbo"><span>生效的世界书</span><span class="v" id="of-wbv">${wbTxt()}</span></div></div>
-    <div class="of-gh">剧情图片</div><div class="of-g"><label class="of-r"><span>自动随机生图</span>${sw('of-auto-image',!!d.autoImage)}</label><div class="of-r of-tap" id="of-image"><span>现在生一张</span><span class="v">›</span></div></div><p class="of-hint">开启后，角色在剧情推进时偶尔生成插画（消耗生图 API 额度）。</p>
+    <div class="of-gh">剧情图片</div><div class="of-g"><label class="of-r"><span>自动随机生图</span>${sw('of-auto-image',!!d.autoImage)}</label><div class="of-r of-tap" id="of-image"><span>现在生一张</span><span class="v">›</span></div><div class="of-r of-tap" id="of-image-prompt"><span>生图提示词</span><span class="v">${d.imagePrompt?'已设置':'自动'} ›</span></div></div><p class="of-hint">留空自动按当前剧情生成；也可提前设置画面要求。</p>
     ${fr?`<div class="of-gh">翻译</div><div class="of-g"><label class="of-r"><span>显示中文翻译</span>${sw('of-st',d.showTr!==false)}</label></div>`:''}
     <div class="of-gh">线下专属 CSS（与线上美化互不影响）</div><div class="of-g" style="padding:12px"><div class="of-chips" id="of-chips"></div><textarea class="of-css" id="of-css" spellcheck="false" placeholder="例如：.of-b{font-size:16px}">${esc((S.off&&S.off.css)||'')}</textarea><p class="of-hint">可用类名：.of-list .of-m .of-m.me .of-m.ta .of-n .of-na .of-b .of-q（对白下划线） .of-zh .of-or .of-bar .of-in .of-top .of-seg .of-pill .of-card</p><div class="of-ops"><button class="of-mini" id="of-cssa" type="button">保存并应用</button><button class="of-mini" id="of-cssn" type="button">另存为预设</button><button class="of-mini" id="of-cssd" type="button">删除预设</button><button class="of-mini" id="of-cssc" type="button">清空</button><button class="of-mini" id="of-cssi" type="button">导入</button><button class="of-mini" id="of-csse" type="button">导出</button></div></div></div>`;
   ov.querySelector('#of-ovx').onclick=()=>{ov.remove();ofRender()};
   ov.querySelector('#of-auto-image').onchange=e=>{d.autoImage=e.target.checked;save()};
   ov.querySelector('#of-image').onclick=()=>{if(mioOfImageJobs.has(d))return toast('正在生图');ov.remove();mioOfImage(false)};
+  ov.querySelector('#of-image-prompt').onclick=()=>modal(d.imagePrompt||'',v=>{d.imagePrompt=v.trim();save();ov.querySelector('#of-image-prompt .v').textContent=d.imagePrompt?'已设置 ›':'自动 ›'});
   ov.querySelectorAll('#of-pov [data-k]').forEach(b=>b.onclick=()=>{d.pov=b.dataset.k;save();ov.querySelectorAll('#of-pov [data-k]').forEach(x=>x.classList.toggle('on',x===b));toast('下一次生成起生效')});
   {const lm=ov.querySelector('#of-lmin'),lx=ov.querySelector('#of-lmax'),fix=()=>{let a=Math.max(0,Math.min(20000,+lm.value||0)),b=Math.max(0,Math.min(20000,+lx.value||0));if(a&&b&&a>b)b=a;d.lenMin=a;d.lenMax=b;lm.value=a;lx.value=b;save()};lm.onchange=fix;lx.onchange=fix}
   ov.querySelector('#of-sa').onchange=e=>{d.auto=e.target.checked;save()};
@@ -6343,6 +6344,7 @@ function draw(){
     bub(m,i,!pv||pv.role!==m.role||brk||!!(pa&&pa.narr),!nx||nx.role!==m.role||!!(na&&na.narr));
     if(selectedMsgIndices.has(i)){const rr=box.querySelector(`.r[data-i="${i}"]`);if(rr)rr.classList.add('multi-picked')}}
   if(busy&&THK&&THK.cid===cur)THK.el=bub({role:'assistant',content:'···'},-1,1,0);
+  if(window.__mioImageLoading?.has(cur)){const el=document.createElement('div');el.className='mio-image-progress';el.innerHTML='正在生成图片…<i></i>';box.appendChild(el)}
   box.scrollTop=multiSelectMode?_keepTop:1e9;
 }
 let msgPressTimer=null,msgLongPressed=false;
@@ -6369,7 +6371,7 @@ function showMsgMenu(groups){
 }
 function messageMenu(i){const h=S.chats[cur],m=h[i];if(!m)return;const ast=m.role==='assistant';showMsgMenu([
  [{label:'多选消息',icon:'list',run:()=>{multiSelectMode=true;selectedMsgIndices.add(i);draw()}}],
- ...(mioCanRegenImage(m)?[[{label:'重生此图',icon:'redo',run:()=>mioRegenerateChatImage(m,h,cur)}]]:[]),
+ ...(mioCanRegenImage(m)?[[{label:'编辑生图提示词',icon:'edit',run:()=>modal(m.imagePrompt||'',v=>{m.imagePrompt=v.trim();save();toast('提示词已保存，点击重生此图生效')})},{label:'重生此图',icon:'redo',run:()=>mioRegenerateChatImage(m,h,cur)}]]:[]),
  [{label:'复制消息',icon:'copy',run:()=>{const t=String(m.content||'').trim();if(!t)return toast('这条消息没有可复制的文字');ofCopy(t)}},
   {label:'编辑消息',icon:'edit',run:()=>modal(m.content||'',v=>{m.content=v;delete m.recalled;save();draw()})},
   {label:'引用回复',icon:'quote',run:()=>setQuote(m)},
@@ -6390,7 +6392,7 @@ async function mioRegenerateChatImage(m,h,pid){
  try{
   if(!prompt&&mioImageSafe(original)&&cfg.visionEnabled&&cfg.visionKey&&cfg.visionBase&&cfg.visionModel){toast('正在识别原图…');try{prompt=await mioDescribeImage(original,cfg,AbortSignal.timeout(30000))}catch(_){} }
   if(!valid())return;
-  if(!m.imagePrompt){const previous=failed?h.slice(0,h.indexOf(m)).reverse().find(x=>x.role==='user'&&!x.recalled&&x.content)?.content||'':'';const note=window.prompt('旧图片未保存原提示词，请确认或补充画面描述',String(prompt||previous||'').slice(0,2000));if(note===null||!note.trim())return;prompt=note.trim()}
+  if(!prompt){toast('请先长按图片并编辑生图提示词');return}
   toast('正在重新生成图片…');
   const src=await generateImage(prompt,{pid,cfg});if(!mioImageSafe(src))throw Error('接口未返回有效图片');
   if(!valid())return;
@@ -6618,6 +6620,8 @@ async function generateImage(prompt,opt){
  const data=await res.json(),item=data.data&&data.data[0];if(!item)throw new Error('接口没有返回图片');if(item.b64_json)return 'data:image/png;base64,'+item.b64_json;if(item.url)return item.url;throw new Error('返回格式不是 data[0].url 或 data[0].b64_json')}
 
 
+const mioImageCore=generateImage;window.__mioImageLoading=new Map();
+generateImage=async function(prompt,opt){const pid=opt?.pid,loading=window.__mioImageLoading,track=pid&&stack.at(-1)==='chat';if(track){loading.set(pid,(loading.get(pid)||0)+1);if(cur===pid)draw()}try{return await mioImageCore(prompt,opt)}finally{if(track){const n=(loading.get(pid)||1)-1;if(n)loading.set(pid,n);else loading.delete(pid);if(cur===pid&&stack.at(-1)==='chat')draw()}}};
 function mioCallWait(el,event,ms=10000){return new Promise((ok,no)=>{const done=()=>{clearTimeout(t);el.removeEventListener(event,ready);el.removeEventListener('error',fail)},ready=()=>{done();ok()},fail=()=>{done();no(new Error('无法读取视频，请尝试 MP4 格式'))},t=setTimeout(()=>{done();no(new Error('视频读取超时'))},ms);el.addEventListener(event,ready,{once:true});el.addEventListener('error',fail,{once:true})})}
 async function mioCallVideoFrames(file){
  if(!file||!/^video\//i.test(file.type))throw Error('请选择视频文件');
@@ -11729,7 +11733,7 @@ function mioGroupRender(){
  st.textContent=theme?mioChatCss(theme.css):'';
  root.style.backgroundImage=wall?'url("'+String(wall).replace(/"/g,'%22')+'")':'';root.style.backgroundSize='cover';root.style.backgroundPosition='center';root.classList.toggle('has-wall',!!wall);
  box.style.setProperty('--chat-font-size',(Number(g.fontSize)||14)+'px');
- $('#gc-title').textContent=job?(g.anonymous?'匿名成员':job.name)+' 正在输入…':g.name+' ('+(mioMembers(g).length+1)+')'+(g.anonymous?' · 匿名':'');
+ $('#gc-title').textContent=g.name+' ('+(mioMembers(g).length+1)+')'+(g.anonymous?' · 匿名':'');
  box.innerHTML='';
  const count=g.showN||150;
  if(g.msgs.length>count){const more=document.createElement('button');more.type='button';more.className='msg-more';more.textContent='查看更早的消息（还有 '+(g.msgs.length-count)+' 条）';more.onclick=()=>{g.showN=count+150;mioGroupRender();box.scrollTop=0};box.appendChild(more)}
@@ -11747,6 +11751,7 @@ function mioGroupRender(){
   const tm=document.createElement('span');tm.className='tm';tm.textContent=hm(m.t);bw.append(b,tm);col.appendChild(bw);if(me&&g.readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);col.appendChild(receipt)}r.append(avatar,col);box.appendChild(r);last=m;
  }
  if(!g.msgs.length){const e=document.createElement('div');e.className='dd';e.textContent='群聊已创建，发条消息开始聊天';box.appendChild(e)}
+ if(job?.pid){const p=g.anonymous?{name:'匿名成员'}:(P(job.pid)||{name:job.name}),r=document.createElement('div');r.className='r ai first mio-group-typing';r.innerHTML='<div class="av">'+av(p)+'</div><div class="col"><div class="nm">'+esc(p.name)+'</div><div class="mio-typing-dots" aria-label="正在输入"><i></i><i></i><i></i></div></div>';box.appendChild(r)}
  $('#gc-send').disabled=!!job;$('#gc-options').onclick=()=>mioGroupOptions(g);
  $('#gc-plus').onclick=()=>iosSheet({title:'群聊',items:[{label:'发送图片 / 识图',run:()=>{if(mioGroupJobs.has(g.id))return toast('群聊正在回复，请稍等');const owner=S.activeUserProfile;mioPickVision(image=>{if(owner!==S.activeUserProfile||mioGroup()!==g||stack[stack.length-1]!=='mio-group')return toast('群聊已切换，请重新选择图片');mioGroupSend(false,image)})}},{label:'邀请角色 / 群名称',run:()=>mioGroupEdit(g)},{label:'@ 指定角色',run:()=>iosSheet({title:'选择角色',items:mioMembers(g).map(p=>({label:p.name,av:av(p),run:()=>{$('#gc-ta').value+='@'+p.name+' ';$('#gc-ta').focus()}}))})},{label:'群成员继续聊天',run:()=>mioGroupSend(true)},{label:'所有群聊',run:mioGroupList}]});
  box.scrollTop=box.scrollHeight;
@@ -11765,7 +11770,7 @@ async function mioGroupSend(continueOnly=false,image=''){
  try{
   for(const p of speakers){
    if(S.activeUserProfile!==owner||!mioMembers(g).some(x=>x.id===p.id))break;
-   job.name=p.name;render();
+   job.name=p.name;job.pid=p.id;render();
    const transcript=g.msgs.slice(-30).map(m=>(m.anonymous?'匿名成员':m.pid==='me'?S.me.name:(P(m.pid)||{}).name||m.name||'角色')+'：'+(m.image?'[图片] ':'')+m.content).join('\n');
    const hist=g.msgs.slice(-8).map(m=>({role:m.pid==='me'?'user':'assistant',content:m.content,t:m.t}));
    const sys=build(p,hist,false,{noTr:false})[0].content;
@@ -14077,6 +14082,8 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 .mio-gs-result{display:flex;width:100%;text-align:left;color:inherit}
 #of-image:disabled{opacity:.5}
 #of-image{white-space:nowrap}
+.mio-image-progress{font-size:12px;color:var(--sub);background:var(--p);border-radius:12px;padding:10px 13px;margin:8px 12px;max-width:240px}.mio-image-progress i{display:block;height:4px;overflow:hidden;border-radius:4px;background:var(--line);margin-top:8px;position:relative}.mio-image-progress i:after{content:'';position:absolute;left:0;height:100%;width:35%;border-radius:4px;background:var(--sub);animation:mio-progress 1.3s ease-in-out infinite alternate}@keyframes mio-progress{to{left:65%}}
+.mio-typing-dots{display:flex;align-items:center;gap:5px;padding:11px 13px;background:var(--ai);border-radius:16px;width:max-content}.mio-typing-dots i{width:6px;height:6px;border-radius:50%;background:var(--sub);animation:vcDot 1.1s infinite ease-in-out}.mio-typing-dots i:nth-child(2){animation-delay:.15s}.mio-typing-dots i:nth-child(3){animation-delay:.3s}
 .mio-g-name{display:block;width:calc(100% - 24px);margin:0 12px 8px;padding:10px;border-radius:10px;background:var(--p);color:var(--ink)}
 .mio-g-pick{max-height:45vh;overflow-y:auto}
 .mio-g-pick .ios-r input{width:20px;height:20px;flex:none;margin-left:auto;accent-color:#007aff}
