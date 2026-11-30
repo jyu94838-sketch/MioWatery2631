@@ -14,6 +14,17 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
   const identity = () => S.activeUserProfile+':'+(local()?.id||'');
   let alertOwner='',alertCounts=new Map(),alertBusy=false,alertTimer=0;
   let friendUnread=[];
+  let contactGroupOwner='',contactGroups=[],contactGroupBusy=false,contactGroupChecked=0;
+  function drawOnlineContactGroups(){
+    const rows=$n('mio-contact-online-group-rows'),title=$n('mio-contact-group-title');if(!rows||!title)return;
+    const owner=identity(),groups=owner===contactGroupOwner?contactGroups:[];rows.replaceChildren();title.textContent='群聊 '+((Number(title.dataset.local)||0)+groups.length);
+    for(const g of groups){const row=document.createElement('div');row.className='row mio-contact-group-row';row.tabIndex=0;row.setAttribute('role','button');row.innerHTML='<div class="av">群</div><div><p>'+esc(g.name||'联机群聊')+'</p><small>联机群聊 · '+Number(g.member_count||0)+' 位成员'+(Number(g.unread)>0?' · '+Number(g.unread)+' 条未读':'')+'</small></div>';const open=()=>{if(owner===identity())openFriend({...g,group:true})};row.onclick=open;row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};rows.appendChild(row)}
+  }
+  window.mioRenderOnlineContactGroups=async()=>{
+    const owner=identity();if(owner!==contactGroupOwner){contactGroupOwner=owner;contactGroups=[];contactGroupChecked=0}drawOnlineContactGroups();
+    if(!local()||document.hidden||!shown('app')||!$n('mio-contact-online-group-rows')||contactGroupBusy||Date.now()-contactGroupChecked<6000)return;
+    contactGroupBusy=true;contactGroupChecked=Date.now();try{const d=await api('/groups');if(owner!==identity())return;contactGroups=(d.groups||[]).filter(g=>g.accepted);drawOnlineContactGroups()}catch(_){}finally{contactGroupBusy=false}
+  };
   window.mioContactNotices=()=>{
     const body=$n('abody');if(!body||$n('atitle')?.textContent!=='联系人')return;
     const owner=identity(),uid=S.activeUserProfile;
@@ -210,6 +221,6 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
   window.mioOnlineOpen=()=>go('mio-online');
   window.mioOnlineLeave=()=>{style.textContent='';aiAbort?.abort();const el=$n('net-ai-banner');if(el)el.hidden=true};
   setInterval(()=>{if(document.hidden)return;if(shown('mio-online-chat')){pollChat();pollAI();}else{if(style.textContent)style.textContent='';if(shown('mio-online'))refreshList()}},2500);
-  setInterval(pollFriendAlerts,6000);
+  setInterval(()=>{pollFriendAlerts();if(shown('app')&&$n('atitle')?.textContent==='联系人')window.mioRenderOnlineContactGroups()},6000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollFriendAlerts()});
 };
