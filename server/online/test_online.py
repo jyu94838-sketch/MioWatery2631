@@ -7,10 +7,23 @@ from fastapi.testclient import TestClient
 
 tmp = tempfile.TemporaryDirectory()
 os.environ['DATA_DIR'] = tmp.name
-from main import app
+from main import app, db
 
 
 class OnlineTest(unittest.TestCase):
+    def test_performance_indexes_and_profile(self):
+        with db() as c:
+            indexes={r['name'] for r in c.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+            self.assertTrue({'unread_pair_messages','read_pair_messages','links_by_b','group_members_by_uid'} <= indexes)
+        c=TestClient(app,client=('profile-test',50000))
+        registered=c.post('/register',json={'name':'Profile check'})
+        self.assertEqual(registered.status_code,200)
+        u=registered.json()
+        r=c.get('/me',headers={'Authorization':'Bearer '+u['token']})
+        self.assertEqual(r.json(),{'id':u['id'],'name':'Profile check','avatar':''})
+        r=c.options('/friends',headers={'Origin':'https://jyu94838-sketch.github.io','Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'Authorization'})
+        self.assertEqual(r.headers.get('access-control-max-age'),'3600')
+
     def test_hybrid_consent(self):
         c=TestClient(app)
         a,b,d=[c.post('/register',json={'name':n}).json() for n in ('HybridA','HybridB','HybridC')]

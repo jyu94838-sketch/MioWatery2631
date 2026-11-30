@@ -18,7 +18,7 @@ DATA = Path(os.environ.get('DATA_DIR', os.environ.get('RAILWAY_VOLUME_MOUNT_PATH
 DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
 DB = DATA / 'online.sqlite3'
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(CORSMiddleware, allow_origins=os.environ.get('ALLOWED_ORIGINS', 'https://jyu94838-sketch.github.io').split(','), allow_methods=['GET','POST'], allow_headers=['Authorization','Content-Type'])
+app.add_middleware(CORSMiddleware, allow_origins=os.environ.get('ALLOWED_ORIGINS', 'https://jyu94838-sketch.github.io').split(','), allow_methods=['GET','POST'], allow_headers=['Authorization','Content-Type'], max_age=3600)
 
 @app.middleware('http')
 async def limits(request, call_next):
@@ -51,11 +51,15 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS blocks(owner TEXT NOT NULL, peer TEXT NOT NULL, PRIMARY KEY(owner,peer));
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL, nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, read_at INTEGER, UNIQUE(sender,nonce));
     CREATE INDEX IF NOT EXISTS pair_messages ON messages(sender,recipient,id);
+    CREATE INDEX IF NOT EXISTS unread_pair_messages ON messages(sender,recipient,id) WHERE read_at IS NULL;
+    CREATE INDEX IF NOT EXISTS read_pair_messages ON messages(sender,recipient,id) WHERE read_at IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS links_by_b ON links(b,a);
     CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, bucket INTEGER NOT NULL, n INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS chat_groups(id TEXT PRIMARY KEY, name TEXT NOT NULL, creator TEXT NOT NULL REFERENCES users(id));
     CREATE TABLE IF NOT EXISTS group_members(gid TEXT NOT NULL REFERENCES chat_groups(id), uid TEXT NOT NULL REFERENCES users(id), inviter TEXT NOT NULL REFERENCES users(id), accepted INTEGER NOT NULL DEFAULT 0, joined_after INTEGER NOT NULL DEFAULT 0, read_cursor INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(gid,uid));
     CREATE TABLE IF NOT EXISTS group_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, gid TEXT NOT NULL REFERENCES chat_groups(id), sender TEXT NOT NULL REFERENCES users(id), nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, UNIQUE(gid,sender,nonce));
     CREATE INDEX IF NOT EXISTS group_msg_idx ON group_messages(gid,id);
+    CREATE INDEX IF NOT EXISTS group_members_by_uid ON group_members(uid,gid);
     CREATE TABLE IF NOT EXISTS group_bots(id TEXT PRIMARY KEY,gid TEXT NOT NULL REFERENCES chat_groups(id),owner TEXT NOT NULL REFERENCES users(id),name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '',active INTEGER NOT NULL DEFAULT 1,last_trigger INTEGER NOT NULL DEFAULT 0,last_claim INTEGER NOT NULL DEFAULT 0,claim_token TEXT NOT NULL DEFAULT '',claim_fingerprint TEXT NOT NULL DEFAULT '');
     ''')
     # NULL identifies older rows that predate the photo/sticker distinction.
@@ -82,10 +86,11 @@ def rate(c, key, maximum, seconds=60):
     if c.execute('SELECT n FROM limits WHERE k=?',(key,)).fetchone()[0] > maximum:
         fail(429,'操作太频繁，请稍后重试')
 
-def auth(c, authorization):
+def auth(c, authorization, include_profile=False):
     if not authorization or not re.fullmatch(r'Bearer [\w-]{43}', authorization):
         fail(401,'请先创建联机身份')
-    u = c.execute('SELECT id,name,avatar FROM users WHERE token=?',(digest(authorization[7:]),)).fetchone()
+    sql='SELECT id,name,avatar FROM users WHERE token=?' if include_profile else 'SELECT id FROM users WHERE token=?'
+    u = c.execute(sql,(digest(authorization[7:]),)).fetchone()
     if not u:
         fail(401,'联机身份无效')
     return u
@@ -169,7 +174,7 @@ def register(p:Profile, request:Request):
 @app.get('/me')
 def me(authorization:str=Header(default='')):
     with db() as c:
-        return dict(auth(c,authorization))
+        return dict(auth(c,authorization,include_profile=True))
 
 @app.post('/profile')
 def profile(p:Profile, authorization:str=Header(default='')):
@@ -355,7 +360,7 @@ def group_messages(gid:str,after:int=0,before:int=0,authorization:str=Header(def
         sql='SELECT m.*,coalesce(b.name,u.name) sender_name,coalesce(b.avatar,u.avatar) sender_avatar FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND '+group_visible_sql()
         if after:rows=c.execute(sql+' AND m.id>? ORDER BY m.id LIMIT ?',(gid,joined,a,a,after,cap)).fetchall()
         else:rows=c.execute(sql+' AND (?=0 OR m.id<?) ORDER BY m.id DESC LIMIT ?',(gid,joined,a,a,before,before,cap)).fetchall()[::-1]
-        if rows and not before:c.execute('UPDATE group_members SET read_cursor=max(read_cursor,?) WHERE gid=? AND uid=?',(rows[-1]['id'],gid,a))
+        if rows and not before and rows[-1]['id']>member['read_cursor']:c.execute('UPDATE group_members SET read_cursor=max(read_cursor,?) WHERE gid=? AND uid=?',(rows[-1]['id'],gid,a))
         return {'messages':[public_group_message(r,a) for r in rows],'more':len(rows)==cap}
 
 @app.get('/groups/{gid}/receipts')

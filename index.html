@@ -3820,8 +3820,9 @@ async function mioDescribeImage(url,cfg,signal){const r=await fetch(String(cfg.v
 async function mioResolveVision(msgs,c,signal){
  if(!S.cfg.visionEnabled||!Array.isArray(msgs)||!msgs.some(m=>Array.isArray(m.content)&&m.content.some(x=>x.type==='image_url')))return msgs;
  const cfg=S.cfg;if(!cfg.visionBase||!cfg.visionKey||!cfg.visionModel)throw Error('请先完整配置独立识图 API');
- const urls=msgs.flatMap(m=>Array.isArray(m.content)?m.content.filter(x=>x.type==='image_url').map(x=>x.image_url?.url).filter(mioImageSafe):[]),recent=new Set(urls.slice(-3)),out=[];
- for(const m of msgs){if(!Array.isArray(m.content)){out.push(m);continue}const parts=[];for(const x of m.content){if(x.type!=='image_url'){parts.push(String(x.text||''));continue}const url=x.image_url?.url;if(!mioImageSafe(url))continue;const k=cfg.visionBase+'|'+cfg.visionModel+'|'+url;let desc=mioVisionCache.get(k);if(!desc&&recent.has(url)){desc=await mioDescribeImage(url,cfg,signal);mioVisionCache.set(k,desc);if(mioVisionCache.size>24)mioVisionCache.delete(mioVisionCache.keys().next().value)}parts.push(desc?'[图片视觉观察：'+desc+']':'[较早图片，未重新识别]')}out.push({...m,content:parts.join('\n')})}
+ const urls=msgs.flatMap(m=>Array.isArray(m.content)?m.content.filter(x=>x.type==='image_url').map(x=>x.image_url?.url).filter(mioImageSafe):[]),recent=new Set(urls.slice(-3)),out=[],fresh=new Map(),cacheKey=url=>cfg.visionBase+'|'+cfg.visionModel+'|'+url;
+ await Promise.all([...recent].map(async url=>{const k=cacheKey(url),cached=mioVisionCache.get(k);const desc=cached||await mioDescribeImage(url,cfg,signal);fresh.set(url,desc);if(!cached){mioVisionCache.set(k,desc);while(mioVisionCache.size>24)mioVisionCache.delete(mioVisionCache.keys().next().value)}}));
+ for(const m of msgs){if(!Array.isArray(m.content)){out.push(m);continue}const parts=[];for(const x of m.content){if(x.type!=='image_url'){parts.push(String(x.text||''));continue}const url=x.image_url?.url;if(!mioImageSafe(url))continue;const desc=fresh.get(url)||mioVisionCache.get(cacheKey(url));parts.push(desc?'[图片视觉观察：'+desc+']':'[较早图片，未重新识别]')}out.push({...m,content:parts.join('\n')})}
  return out;
 }
 async function ask(msgs,onD,opt,configOverride,signal){
@@ -6659,8 +6660,8 @@ async function mioGenerateVideo(prompt,cfg){
  for(let i=0;i<60;i++){if(job.status==='completed'){const b=await req('/videos/'+encodeURIComponent(id)+'/content');if(!b.size||b.size>45*1024*1024||!(b.type.startsWith('video/')||b.type==='application/octet-stream'||!b.type))throw Error('生成的视频格式或大小不受支持');return b.type.startsWith('video/')?b:new Blob([b],{type:'video/mp4'})}if(['failed','cancelled','canceled','expired'].includes(job.status))throw Error('视频生成失败：'+String(job.error?.message||job.status).slice(0,180));await new Promise(r=>setTimeout(r,5000));job=await req('/videos/'+encodeURIComponent(id))}
  throw Error('视频生成等待超时，请在服务商后台查看任务状态');
 }
-async function embedText(text){
- const c=S.cfg,base=(c.embeddingBase||c.base||'').trim().replace(/\/+$/,''),key=(c.embeddingKey||c.key||'').trim();if(!base)throw new Error('请先配置 Embedding 接口地址');if(!key)throw new Error('请先配置 Embedding API Key');
+async function embedText(text,config){
+ const c=config||S.cfg,base=(c.embeddingBase||c.base||'').trim().replace(/\/+$/,''),key=(c.embeddingKey||c.key||'').trim();if(!base)throw new Error('请先配置 Embedding 接口地址');if(!key)throw new Error('请先配置 Embedding API Key');
  const res=await fetch(base+'/embeddings',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:c.embeddingModel||'text-embedding-3-small',input:text})});
  if(!res.ok)throw new Error('Embedding API HTTP '+res.status);const j=await res.json();const v=j.data&&j.data[0]&&j.data[0].embedding;if(!Array.isArray(v))throw new Error('Embedding 返回格式不正确');return v;
 }
@@ -6675,8 +6676,9 @@ async function vectorMemoryPrompt(p,h){
  if((S.cfg.memoryMode||'traditional')!=='vector')return '';const cc=CC(p.id),items=cc.vectorMemories||[];if(!items.length)return '';
  const msgs=h.map(m=>String(m.content||'').trim()).filter(Boolean),long=msgs.filter(x=>x.length>=4);
  const query=(long.length?long:msgs).slice(-4).join('\n').slice(-3000);if(!query)return '';
- const qv=await embedText(query);let fail=0,dirty=0;
- for(const m of items){if(!Array.isArray(m.embedding)||m.embedding.length!==qv.length){try{m.embedding=await embedText(m.text);dirty=1}catch(e){m.embedding=null;fail++}}}
+ const config={...S.cfg},owner=S.activeUserProfile,qv=await embedText(query,config);let fail=0,dirty=0;
+ const missing=items.filter(m=>!Array.isArray(m.embedding)||m.embedding.length!==qv.length);for(let i=0;i<missing.length;i+=3){if(S.activeUserProfile!==owner)return '';await Promise.all(missing.slice(i,i+3).map(async m=>{try{const v=await embedText(m.text,config);if(S.activeUserProfile===owner){m.embedding=v;dirty=1}}catch(e){if(S.activeUserProfile===owner){m.embedding=null;fail++}}}))}
+ if(S.activeUserProfile!==owner)return '';
  if(dirty)save();
  if(fail&&!vectorMemoryPrompt._w){vectorMemoryPrompt._w=1;toast(fail+' 条向量记忆生成失败，未参与检索')}
  const recent=(cc.memoryEntries||[]).filter(m=>!m.merged).slice(-NOTE_KEEP),rid=new Set(recent.map(m=>m.id)),rtxt=recent.map(m=>String(m.text||'')).join('\n');
