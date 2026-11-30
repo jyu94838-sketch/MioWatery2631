@@ -45,8 +45,35 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
   const root=document.createElement('section');root.id='v-mio-online';root.className='view';root.innerHTML='<div class="bar"><button class="bk" data-back>‹</button><h2>联机</h2><button class="ib2" id="net-new" aria-label="添加好友">＋</button></div><div class="body" id="net-list"></div>';document.body.appendChild(root);
   const chat=document.createElement('section');chat.id='v-mio-online-chat';chat.className='view';chat.innerHTML='<div class="bar"><button class="bk" data-back>‹</button><h2 id="net-title"></h2><button class="ib2" id="net-search" aria-label="搜索">⌕</button><button class="ib2" id="net-menu" aria-label="聊天设置">☰</button></div><div id="net-ai-banner" hidden></div><div id="net-status" class="note" hidden></div><div id="net-msgs"></div><div id="net-inp"><button id="net-plus" aria-label="发送图片">＋</button><div class="ib"><textarea id="net-ta" rows="1" placeholder="输入一条信息"></textarea><button id="net-smile" aria-label="表情包"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M8 14q4 5 8 0M9 9h.1M15 9h.1"/></svg></button><button id="net-send" aria-label="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div></div>';document.body.appendChild(chat);
   const map={'v-chat':'v-mio-online-chat','msgs':'net-msgs','inp':'net-inp','ta':'net-ta','send':'net-send','plus':'net-plus','smile':'net-smile','ctitle':'net-title','cmn':'net-menu','csr':'net-search'};
+  // Reuse the actual role-chat icons, including their stroke weights and sizes.
+  for(const id of ['csr','cmn','plus','smile','send']){
+    const source=$n(id),target=$n(map[id]);
+    if(source?.querySelector('svg'))target.innerHTML=source.innerHTML;
+  }
   const rewrite=s=>s.replace(/#(v-chat|msgs|inp|ta|send|plus|smile|ctitle|cmn|csr)(?![\w-])/g,(_,id)=>'#'+map[id]);
   const style=document.createElement('style');style.id='net-theme';document.head.appendChild(style);
+  // All three chat surfaces share the same row geometry. Media is top-aligned;
+  // ordinary short text sits in the middle of the 40px avatar like a real chat.
+  const mediaStyle=document.createElement('style');mediaStyle.id='mio-shared-chat-layout';
+  const surfaces=['#v-chat #msgs','#v-mio-group #gc-msgs','#v-mio-online-chat #net-msgs'];
+  const shared=(suffix,css)=>surfaces.map(s=>s+suffix).join(',')+'{'+css+'}';
+  mediaStyle.textContent=[
+    shared('','gap:17px;padding-inline:12px'),
+    shared('>.r','align-items:flex-start;flex-shrink:0;margin-block:0;column-gap:12px;min-height:40px'),
+    shared('>.r.first','margin-top:0'),
+    shared('>.r>.av','align-self:flex-start;flex:none;margin:0'),
+    shared('>.r>.col','max-width:min(78%,calc(100% - 52px));min-width:0;margin-inline:0'),
+    shared('>.r.mio-no-avatar>.col','max-width:85%'),
+    shared('>.r>.col>.bw','max-width:100%;min-width:0'),
+    shared('>.r>.col>.bw:first-child:has(>.m:not(.stk):not(.image-msg))','margin-top:4px'),
+    shared('>.r>.col>.bw>.m:not(.stk):not(.image-msg)','min-height:32px;box-sizing:border-box;min-width:0;overflow-wrap:anywhere'),
+    shared(' .m.stk img','width:auto;height:auto;max-width:110px;max-height:110px;object-fit:contain;object-position:top left;margin:0;display:block'),
+    shared(' .me .m.stk img','object-position:top right'),
+    shared(' .m.image-msg>img','max-width:min(220px,50vw,100%);height:auto;display:block;margin:0'),
+    shared(' .mio-read-stamp','flex:none')
+  ].join('\n');
+  const attachShared=()=>document.head.appendChild(mediaStyle);
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attachShared,{once:true});else attachShared();
   function baseStyles(){if(baseReady)return;const copy=rules=>Array.from(rules||[]).map(rule=>{if(rule.selectorText&&rewrite(rule.selectorText)!==rule.selectorText)return rewrite(rule.selectorText)+'{'+rule.style.cssText+'}';if(rule.cssRules){const b=copy(rule.cssRules);return b?rule.cssText.slice(0,rule.cssText.indexOf('{'))+'{'+b+'}':''}return ''}).join('\n');let css='';for(const sh of document.styleSheets){if(['ucss','net-theme','mio-group-base','mio-group-theme'].includes(sh.ownerNode?.id))continue;try{css+=copy(sh.cssRules)}catch{}}const st=document.createElement('style');st.textContent=css+'\n#net-msgs{min-height:0;overflow:auto}#net-status{padding:3px 12px;text-align:center}#net-status[hidden]{display:none}#net-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#net-list .row button{margin-left:8px}';document.head.appendChild(st);baseReady=true}
   function profileForm(existing){
     const who=S.me||{},owner=identity();let photo=existing?.avatar||'';
@@ -77,7 +104,33 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
   function applyStyle(){if(!valid())return;const p=prefs(active.id),theme=(S.themes||[]).find(t=>t.id===p.theme);style.textContent=rewrite((theme?.css||'')+'\n'+(p.css||''));const wall=p.wall||'';chat.style.backgroundImage=wall?'url("'+wall.replace(/"/g,'%22')+'")':'';chat.style.backgroundSize='cover';chat.style.backgroundPosition='center';chat.classList.toggle('has-wall',!!wall);$n('net-msgs').style.setProperty('--chat-font-size',(Number(p.fontSize)||14)+'px')}
   function renderChat(scroll=true){if(!valid())return;const box=$n('net-msgs'),top=box.scrollTop,near=box.scrollHeight-top-box.clientHeight<130,p=prefs(active.id);box.innerHTML='';$n('net-title').textContent=active.name;
     if(more){const b=document.createElement('button');b.className='msg-more';b.textContent='查看更早的消息';b.onclick=loadOlder;box.appendChild(b)}
-    records.forEach((m,i)=>{const me=!m.bot_id&&m.sender===local().id,prev=records[i-1],next=records[i+1],dayChanged=!prev||new Date(prev.t).toDateString()!==new Date(m.t).toDateString(),first=dayChanged||(prev.bot_id||prev.sender)!==(m.bot_id||m.sender),last=!next||(next.bot_id||next.sender)!==(m.bot_id||m.sender);if(dayChanged){const d=document.createElement('div');d.className='dd';d.textContent=new Date(m.t).toLocaleDateString('zh-CN');box.appendChild(d)}const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');r.dataset.netId=m.id;const a=document.createElement('div');a.className='av';a.innerHTML=pic(me?myProfile:active.group?{name:m.sender_name,avatar:m.sender_avatar}:active);if(p.avatar==='all')a.style.setProperty('visibility','visible','important');if(p.avatar==='none'){a.style.display='none';r.classList.add('mio-no-avatar')}const col=document.createElement('div');col.className='col';if(active.group&&!me&&first){const n=document.createElement('div');n.className='nm';n.textContent=(m.sender_name||'群成员')+(m.bot_id?' · AI':'');col.appendChild(n)}const bw=document.createElement('div');bw.className='bw';const b=document.createElement('div');b.className='m';if(safeImage(m.image)){b.classList.add('image-msg');const img=document.createElement('img');img.className='mio-chat-image';if(m.sticker===1||m.sticker===true)img.classList.add('mio-net-sticker');else if(m.sticker==null&&!m.content){img.onload=()=>{if(Math.max(img.naturalWidth,img.naturalHeight)<=500)img.classList.add('mio-net-sticker')}}img.src=m.image;img.alt='聊天图片';b.appendChild(img);if(m.content){const caption=document.createElement('div');caption.textContent=m.content;b.appendChild(caption)}}else b.textContent=m.content;bw.appendChild(b);if(last){const t=document.createElement('span');t.className='tm';t.textContent=hm(m.t);bw.appendChild(t)}col.appendChild(bw);if(me&&p.receipts!==false){const s=document.createElement('span');s.className='mio-read-stamp';s.textContent=active.group?('已读 '+groupReaders.filter(x=>x.joined_after<m.id&&x.cursor>=m.id).length+' 人'):(m.read_at||m.id<=readThrough?'已读':'未读');bw.appendChild(s)}r.append(a,col);box.appendChild(r)});
+    records.forEach((m,i)=>{
+      const me=!m.bot_id&&m.sender===local().id,prev=records[i-1],next=records[i+1];
+      const day=t=>new Date(t).toDateString(),sender=x=>x.bot_id||x.sender;
+      const dayChanged=!prev||day(prev.t)!==day(m.t),first=dayChanged||sender(prev)!==sender(m),last=!next||day(next.t)!==day(m.t)||sender(next)!==sender(m);
+      if(dayChanged){const d=document.createElement('div');d.className='dd';d.textContent=new Date(m.t).toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});box.appendChild(d)}
+      const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');r.dataset.netId=m.id;
+      const a=document.createElement('div');a.className='av';a.innerHTML=pic(me?myProfile:active.group?{name:m.sender_name,avatar:m.sender_avatar}:active);
+      if(p.avatar==='all')a.style.setProperty('visibility','visible','important');
+      if(p.avatar==='none'){a.style.setProperty('display','none','important');r.classList.add('mio-no-avatar')}
+      const col=document.createElement('div');col.className='col';
+      if(active.group&&!me&&first){const n=document.createElement('div');n.className='nm';n.textContent=(m.sender_name||'群成员')+(m.bot_id?' · AI':'');col.appendChild(n)}
+      const bw=document.createElement('div');bw.className='bw';const b=document.createElement('div');b.className='m';
+      if(safeImage(m.image)){
+        const img=document.createElement('img');
+        const asSticker=()=>{b.classList.remove('image-msg');b.classList.add('stk');img.className='';img.alt='表情包'};
+        b.classList.add('image-msg');img.className='mio-chat-image';img.alt='聊天图片';
+        if(m.sticker===1||m.sticker===true)asSticker();
+        else if(m.sticker==null&&!m.content)img.onload=()=>{if(Math.max(img.naturalWidth,img.naturalHeight)<=500)asSticker()};
+        img.src=m.image;b.appendChild(img);
+        if(m.content){const caption=document.createElement('div');caption.textContent=m.content;b.appendChild(caption)}
+      }else b.textContent=m.content;
+      bw.appendChild(b);
+      if(last){const t=document.createElement('span');t.className='tm';t.textContent=hm(m.t);bw.appendChild(t)}
+      col.appendChild(bw);
+      if(me&&p.receipts!==false){const s=document.createElement('span');s.className='mio-read-stamp';s.textContent=active.group?('已读 '+groupReaders.filter(x=>x.joined_after<m.id&&x.cursor>=m.id).length+' 人'):(m.read_at||m.id<=readThrough?'已读':'未读');bw.appendChild(s)}
+      r.append(a,col);box.appendChild(r)
+    });
     if(!records.length){const d=document.createElement('div');d.className='dd';d.textContent=active.group?'群聊已建立，等待好友加入并发送消息':'已成为好友，发条消息吧';box.appendChild(d)}if(scroll&&(near||!top))box.scrollTop=box.scrollHeight;else box.scrollTop=top;
   }
   function merge(items){const by=new Map(records.map(m=>[m.id,m]));for(const m of items)by.set(m.id,m);records=[...by.values()].sort((a,b)=>a.id-b.id)}
