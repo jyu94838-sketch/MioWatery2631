@@ -56,11 +56,17 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS group_members(gid TEXT NOT NULL REFERENCES chat_groups(id), uid TEXT NOT NULL REFERENCES users(id), inviter TEXT NOT NULL REFERENCES users(id), accepted INTEGER NOT NULL DEFAULT 0, joined_after INTEGER NOT NULL DEFAULT 0, read_cursor INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(gid,uid));
     CREATE TABLE IF NOT EXISTS group_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, gid TEXT NOT NULL REFERENCES chat_groups(id), sender TEXT NOT NULL REFERENCES users(id), nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, UNIQUE(gid,sender,nonce));
     CREATE INDEX IF NOT EXISTS group_msg_idx ON group_messages(gid,id);
+    CREATE TABLE IF NOT EXISTS group_bots(id TEXT PRIMARY KEY,gid TEXT NOT NULL REFERENCES chat_groups(id),owner TEXT NOT NULL REFERENCES users(id),name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '',active INTEGER NOT NULL DEFAULT 1,last_trigger INTEGER NOT NULL DEFAULT 0,last_claim INTEGER NOT NULL DEFAULT 0,claim_token TEXT NOT NULL DEFAULT '',claim_fingerprint TEXT NOT NULL DEFAULT '');
     ''')
     # NULL identifies older rows that predate the photo/sticker distinction.
     for table in ('messages','group_messages'):
         if 'sticker' not in {r['name'] for r in c.execute('PRAGMA table_info('+table+')')}:
             c.execute('ALTER TABLE '+table+' ADD COLUMN sticker INTEGER')
+    for column,kind in [('ai_allowed','INTEGER NOT NULL DEFAULT 0'),('ai_since','INTEGER NOT NULL DEFAULT 0'),('memory_allowed','INTEGER NOT NULL DEFAULT 0'),('memory_since','INTEGER NOT NULL DEFAULT 0')]:
+        if column not in {r['name'] for r in c.execute('PRAGMA table_info(group_members)')}:
+            c.execute('ALTER TABLE group_members ADD COLUMN '+column+' '+kind)
+    if 'bot_id' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
+        c.execute('ALTER TABLE group_messages ADD COLUMN bot_id TEXT')
 
 def fail(code, msg):
     raise HTTPException(code, msg)
@@ -120,6 +126,16 @@ class GroupSend(BaseModel):
     content: str = Field(default='',max_length=4000)
     image: str = Field(default='',max_length=850000)
     sticker: bool = False
+
+class AIConsent(BaseModel):
+    allowed: bool
+
+class BotInvite(Profile):
+    pass
+
+class BotReply(BaseModel):
+    token: str = Field(min_length=32,max_length=64)
+    content: str = Field(min_length=1,max_length=1200)
 
 def pair(a,b):
     return tuple(sorted((a,b)))
@@ -314,7 +330,7 @@ def group_accept(gid:str,authorization:str=Header(default='')):
 @app.post('/groups/{gid}/leave')
 def group_leave(gid:str,authorization:str=Header(default='')):
     with db() as c:
-        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];c.execute('DELETE FROM group_members WHERE gid=? AND uid=?',(gid,a));c.execute('DELETE FROM group_members WHERE gid=? AND inviter=? AND accepted=0',(gid,a));return {'ok':True}
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];c.execute('DELETE FROM group_members WHERE gid=? AND uid=?',(gid,a));c.execute('DELETE FROM group_members WHERE gid=? AND inviter=? AND accepted=0',(gid,a));c.execute('UPDATE group_bots SET active=0,claim_token=\'\' WHERE gid=? AND owner=?',(gid,a));return {'ok':True}
 
 def group_visible_sql():
     return 'NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.owner=? AND b.peer=m.sender) OR (b.peer=? AND b.owner=m.sender))'
@@ -323,7 +339,7 @@ def group_visible_sql():
 def group_messages(gid:str,after:int=0,before:int=0,authorization:str=Header(default='')):
     with db() as c:
         a=auth(c,authorization)['id'];member=group_member(c,gid,a);joined=member['joined_after'];cap=20
-        sql='SELECT m.*,u.name sender_name,u.avatar sender_avatar FROM group_messages m JOIN users u ON u.id=m.sender WHERE m.gid=? AND m.id>? AND '+group_visible_sql()
+        sql='SELECT m.*,coalesce(b.name,u.name) sender_name,coalesce(b.avatar,u.avatar) sender_avatar FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND '+group_visible_sql()
         if after:rows=c.execute(sql+' AND m.id>? ORDER BY m.id LIMIT ?',(gid,joined,a,a,after,cap)).fetchall()
         else:rows=c.execute(sql+' AND (?=0 OR m.id<?) ORDER BY m.id DESC LIMIT ?',(gid,joined,a,a,before,before,cap)).fetchall()[::-1]
         if rows and not before:c.execute('UPDATE group_members SET read_cursor=max(read_cursor,?) WHERE gid=? AND uid=?',(rows[-1]['id'],gid,a))
@@ -350,3 +366,98 @@ def group_send(gid:str,p:GroupSend,authorization:str=Header(default='')):
             if c.execute('SELECT (SELECT coalesce(sum(length(image)),0) FROM messages)+(SELECT coalesce(sum(length(image)),0) FROM group_messages)').fetchone()[0]+len(image)>40000000:fail(429,'服务器图片储存已达上限')
         c.execute('INSERT INTO group_messages(gid,sender,nonce,content,image,t,sticker) VALUES(?,?,?,?,?,?,?)',(gid,a,p.nonce,text,image,int(time.time()*1000),int(bool(image and p.sticker))))
         return dict(c.execute('SELECT * FROM group_messages WHERE gid=? AND sender=? AND nonce=?',(gid,a,p.nonce)).fetchone())
+
+def ai_state(c,gid):
+    members=c.execute('SELECT uid,ai_allowed,ai_since FROM group_members WHERE gid=? AND accepted=1 ORDER BY uid',(gid,)).fetchall()
+    ready=bool(members) and all(m['ai_allowed'] for m in members)
+    since=max((m['ai_since'] for m in members),default=0)
+    fingerprint=digest('|'.join(f"{m['uid']}:{m['ai_allowed']}:{m['ai_since']}" for m in members))
+    return members,ready,since,fingerprint
+
+def owned_bot(c,gid,bid,a):
+    group_member(c,gid,a)
+    b=c.execute('SELECT * FROM group_bots WHERE gid=? AND id=? AND owner=? AND active=1',(gid,bid,a)).fetchone()
+    if not b:fail(403,'角色不属于当前账号或已退出群聊')
+    return b
+
+@app.get('/groups/{gid}/ai')
+def group_ai(gid:str,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];m=group_member(c,gid,a);members,ready,_,_=ai_state(c,gid)
+        bots=c.execute('SELECT id,owner,name,avatar FROM group_bots WHERE gid=? AND active=1 AND owner IN(SELECT uid FROM group_members WHERE gid=? AND accepted=1)',(gid,gid)).fetchall()
+        memory_count=c.execute('SELECT count(*) FROM group_members WHERE gid=? AND accepted=1 AND memory_allowed=1',(gid,)).fetchone()[0]
+        return {'allowed':bool(m['ai_allowed']),'ready':ready,'consented':sum(bool(x['ai_allowed']) for x in members),'total':len(members),'memory_allowed':bool(m['memory_allowed']),'memory_ready':ready and memory_count==len(members),'memory_consented':memory_count,'bots':[dict(b) for b in bots if not blocked(c,a,b['owner'])]}
+
+@app.post('/groups/{gid}/ai/consent')
+def group_ai_consent(gid:str,p:AIConsent,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];m=group_member(c,gid,a)
+        if bool(m['ai_allowed'])!=p.allowed:
+            cursor=c.execute('SELECT coalesce(max(id),0) FROM group_messages WHERE gid=?',(gid,)).fetchone()[0]
+            c.execute('UPDATE group_members SET ai_allowed=?,ai_since=? WHERE gid=? AND uid=?',(int(p.allowed),cursor,gid,a))
+            c.execute('UPDATE group_bots SET claim_token=\'\' WHERE gid=?',(gid,))
+        return {'ok':True}
+
+@app.post('/groups/{gid}/ai/memory-consent')
+def group_memory_consent(gid:str,p:AIConsent,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];m=group_member(c,gid,a)
+        if bool(m['memory_allowed'])!=p.allowed:
+            cursor=c.execute('SELECT coalesce(max(id),0) FROM group_messages WHERE gid=?',(gid,)).fetchone()[0]
+            c.execute('UPDATE group_members SET memory_allowed=?,memory_since=? WHERE gid=? AND uid=?',(int(p.allowed),cursor,gid,a))
+        return {'ok':True}
+
+@app.get('/groups/{gid}/ai/{bid}/memory')
+def group_bot_memory(gid:str,bid:str,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];owned_bot(c,gid,bid,a);members,ready,since,_=ai_state(c,gid)
+        memory=c.execute('SELECT uid,memory_allowed,memory_since FROM group_members WHERE gid=? AND accepted=1',(gid,)).fetchall()
+        if not ready or not all(m['memory_allowed'] for m in memory) or any(blocked(c,a,m['uid']) for m in members):return {'allowed':False,'messages':[]}
+        since=max(since,max((m['memory_since'] for m in memory),default=0))
+        rows=c.execute('''SELECT coalesce(b.name,u.name) name,m.content,m.bot_id FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND length(trim(m.content))>0 AND m.sender IN (SELECT uid FROM group_members WHERE gid=? AND accepted=1 AND ai_allowed=1 AND memory_allowed=1) ORDER BY m.id DESC LIMIT 16''',(gid,since,gid)).fetchall()[::-1]
+        name=c.execute('SELECT name FROM chat_groups WHERE id=?',(gid,)).fetchone()[0]
+        return {'allowed':True,'group':name,'messages':[{'name':r['name'],'content':r['content'][:160],'ai':bool(r['bot_id'])} for r in rows]}
+
+@app.post('/groups/{gid}/ai/invite')
+def group_bot_invite(gid:str,p:BotInvite,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];group_member(c,gid,a);rate(c,'bot-invite:'+a,10,3600)
+        if c.execute('SELECT count(*) FROM group_bots WHERE gid=? AND active=1',(gid,)).fetchone()[0]>=6:fail(400,'群内最多 6 位 AI 角色')
+        bid='B'+secrets.token_hex(12).upper();avatar=safe_image(p.avatar,170000);name=p.name.strip() or 'AI 角色';cursor=c.execute('SELECT coalesce(max(id),0) FROM group_messages WHERE gid=?',(gid,)).fetchone()[0]
+        c.execute('INSERT INTO group_bots(id,gid,owner,name,avatar,last_trigger) VALUES(?,?,?,?,?,?)',(bid,gid,a,name,avatar,cursor))
+        return {'id':bid,'owner':a,'name':name,'avatar':avatar}
+
+@app.post('/groups/{gid}/ai/{bid}/remove')
+def group_bot_remove(gid:str,bid:str,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];owned_bot(c,gid,bid,a);c.execute('UPDATE group_bots SET active=0,claim_token=\'\' WHERE id=?',(bid,));return {'ok':True}
+
+@app.post('/groups/{gid}/ai/{bid}/claim')
+def group_bot_claim(gid:str,bid:str,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];owned_bot(c,gid,bid,a);members,ready,since,fingerprint=ai_state(c,gid)
+        if not ready or any(blocked(c,a,m['uid']) for m in members):return {'job':None}
+        now=int(time.time());last=c.execute('SELECT coalesce(max(last_trigger),0),coalesce(max(last_claim),0) FROM group_bots WHERE gid=?',(gid,)).fetchone()
+        trigger=c.execute('SELECT coalesce(max(id),0) FROM group_messages WHERE gid=? AND bot_id IS NULL AND length(trim(content))>0 AND sender IN (SELECT uid FROM group_members WHERE gid=? AND accepted=1 AND ai_allowed=1)',(gid,gid)).fetchone()[0]
+        if trigger<=max(since,last[0]) or now-last[1]<20 or c.execute('SELECT 1 FROM group_bots WHERE gid=? AND claim_token!=\'\' AND last_claim>?',(gid,now-120)).fetchone():return {'job':None}
+        # One active reply at a time, and only for a new human message. No bot-to-bot loops.
+        token=secrets.token_urlsafe(32);c.execute('UPDATE group_bots SET claim_token=\'\' WHERE gid=?',(gid,));c.execute('UPDATE group_bots SET last_trigger=?,last_claim=?,claim_token=?,claim_fingerprint=? WHERE id=?',(trigger,now,token,fingerprint,bid))
+        rows=c.execute('''SELECT coalesce(b.name,u.name) name,m.content,m.bot_id FROM group_messages m JOIN users u ON u.id=m.sender LEFT JOIN group_bots b ON b.id=m.bot_id WHERE m.gid=? AND m.id>? AND length(trim(m.content))>0 AND m.sender IN (SELECT uid FROM group_members WHERE gid=? AND accepted=1 AND ai_allowed=1) ORDER BY m.id DESC LIMIT 20''',(gid,since,gid)).fetchall()[::-1]
+        return {'job':{'token':token,'messages':[{'name':r['name'],'content':r['content'][:600],'ai':bool(r['bot_id'])} for r in rows]}}
+
+@app.post('/groups/{gid}/ai/{bid}/reply')
+def group_bot_reply(gid:str,bid:str,p:BotReply,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];b=owned_bot(c,gid,bid,a);members,ready,_,fingerprint=ai_state(c,gid)
+        if not ready or any(blocked(c,a,m['uid']) for m in members) or fingerprint!=b['claim_fingerprint'] or not secrets.compare_digest(b['claim_token'],p.token) or int(time.time())-b['last_claim']>120:fail(403,'授权或回复任务已失效')
+        text=p.content.strip()
+        if not text:fail(400,'回复不能为空')
+        if c.execute('PRAGMA page_count').fetchone()[0]*c.execute('PRAGMA page_size').fetchone()[0]>65000000:fail(429,'服务器储存空间不足，请联系站长')
+        c.execute('UPDATE group_bots SET claim_token=\'\' WHERE id=?',(bid,));c.execute('INSERT INTO group_messages(gid,sender,nonce,content,t,sticker,bot_id) VALUES(?,?,?,?,?,0,?)',(gid,a,p.token,text,int(time.time()*1000),bid));return {'ok':True}
+
+@app.post('/groups/{gid}/ai/{bid}/skip')
+def group_bot_skip(gid:str,bid:str,p:BotReply,authorization:str=Header(default='')):
+    with db() as c:
+        a=auth(c,authorization)['id'];b=owned_bot(c,gid,bid,a)
+        if secrets.compare_digest(b['claim_token'],p.token):c.execute('UPDATE group_bots SET claim_token=\'\' WHERE id=?',(bid,))
+        return {'ok':True}
