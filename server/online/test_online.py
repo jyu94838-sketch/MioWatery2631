@@ -11,6 +11,32 @@ from main import app
 
 
 class OnlineTest(unittest.TestCase):
+    def test_hybrid_consent(self):
+        c=TestClient(app)
+        a,b,d=[c.post('/register',json={'name':n}).json() for n in ('HybridA','HybridB','HybridC')]
+        def h(u):return {'Authorization':'Bearer '+u['token']}
+        def post(u,path,body):return c.post(path,json=body,headers=h(u))
+        for p in (b,d):
+            self.assertEqual(post(a,'/request',{'peer':p['id']}).status_code,200)
+            self.assertEqual(post(p,'/accept',{'peer':a['id']}).status_code,200)
+        gid=post(a,'/groups',{'name':'Hybrid','peers':[b['id'],d['id']]}).json()['id'];base='/groups/'+gid
+        for p in (b,d):self.assertEqual(post(p,base+'/accept',{}).status_code,200)
+        self.assertEqual(post(a,base+'/send',{'nonce':'pre-consent-00001','content':'private before consent'}).status_code,200)
+        bot=post(a,base+'/ai/invite',{'name':'Test AI'}).json();bp=base+'/ai/'+bot['id']
+        self.assertEqual(post(b,bp+'/claim',{}).status_code,403)
+        for p in (a,b):self.assertEqual(post(p,base+'/ai/consent',{'allowed':True}).status_code,200)
+        self.assertIsNone(post(a,bp+'/claim',{}).json()['job'])
+        self.assertEqual(post(d,base+'/ai/consent',{'allowed':True}).status_code,200)
+        self.assertEqual(post(b,base+'/send',{'nonce':'post-consent-0001','content':'hello group'}).status_code,200)
+        job=post(a,bp+'/claim',{}).json()['job'];self.assertEqual([m['content'] for m in job['messages']],['hello group'])
+        self.assertIsNone(post(a,bp+'/claim',{}).json()['job'])
+        self.assertEqual(post(a,bp+'/reply',{'token':job['token'],'content':'hello from AI'}).status_code,200)
+        rows=c.get(base+'/messages',headers=h(b)).json()['messages'];self.assertEqual(rows[-1]['bot_id'],bot['id']);self.assertEqual(rows[-1]['sender_name'],'Test AI')
+        self.assertEqual(post(a,bp+'/reply',{'token':job['token'],'content':'duplicate'}).status_code,403)
+        self.assertEqual(post(d,base+'/ai/consent',{'allowed':False}).status_code,200)
+        self.assertFalse(c.get(base+'/ai',headers=h(a)).json()['ready'])
+        self.assertIsNone(post(a,bp+'/claim',{}).json()['job'])
+
     def test_groups(self):
         c=TestClient(app)
         a,b,d,x=[c.post('/register',json={'name':n}).json() for n in ('GroupA','GroupB','GroupC','Outsider')]
