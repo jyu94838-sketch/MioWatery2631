@@ -3234,7 +3234,7 @@ setTimeout(function(){finish(false)},7600);
       <label>名字</label><input id="m-name" placeholder="My Name">
       <label>Username (@)</label><input id="m-handle">
       <label>Bio (shown on your profile and shared with characters)</label><textarea id="m-bio" rows="3"></textarea>
-      <label>我的锁脸参照图</label><div class="profile-avatar-row"><button class="av" id="m-face-edit" type="button">＋</button><button class="btn" id="m-face-clear" type="button">移除参照图</button></div><p class="note">独立于头像。只在你选择生成包含自己的照片时上传给生图服务。</p>
+      <label>我的锁脸参照图</label><div class="profile-avatar-row"><button class="av" id="m-face-edit" type="button">＋</button><button class="btn" id="m-face-clear" type="button">移除参照图</button></div><p class="note">独立于头像。仅在选择使用用户参照图（含线下生图授权）时上传给生图服务。</p>
     </div>
   </div>
   <div class="body settings-sub" id="settings-imageapi" style="display:none">
@@ -3517,14 +3517,22 @@ async function mioOfImage(auto=false){
  const msg=d.msgs[d.msgs.length-1],scene=d.msgs.slice(-8).map(m=>ofZh(m.content)).join('\n').slice(-4800);
  const text=String(d.imagePrompt||'');
  if(text===null||OF.busy||mioOfImageJobs.has(d)||ofD()!==d||!d.msgs.includes(msg))return;
+ const owner=S.activeUserProfile,user=S.userProfiles.find(x=>x.id===owner),userFace=user&&mioImageSafe(user.faceLock)?user.faceLock:'',roleFace=mioImageSafe(p.faceLock)?p.faceLock:'';
+ if(userFace&&!auto&&d.imageUserFace===undefined){d.imageUserFace=confirm('线下生图（含自动生图）使用你的锁脸参照图？开启后将参照图发送给你配置的生图服务，可在线下设置关闭。');save()}
+ const useUserFace=!!(userFace&&d.imageUserFace),refs=[...(roleFace?[roleFace]:[]),...(useUserFace?[userFace]:[])],imageCfg={...S.cfg};
  mioOfImageJobs.add(d);if(auto){d.autoImageAt=Date.now();d.autoImageTurns=0;save()}mioOfImageState();toast('正在生成线下插画…');
  try{
-  const nv=(S.cfg.imageProvider||'gpt')==='novelai';
+  const nv=(imageCfg.imageProvider||'gpt')==='novelai';
+  if(nv&&refs.length>1)throw new Error('当前 NovelAI 双人锁脸未确认兼容，请使用支持多参照图的 GPT 生图接口，或暂时关闭用户锁脸');
   const cfg=chatCfg(p.id)||S.cfg;
   let prompt=text.trim();
-  if(cfg.key)prompt=await ask([{role:'system',content:'你是插画提示词助手。根据角色外貌和剧情生成一幅安全的非露骨画面。只输出'+(nv?'英文 Danbooru 逗号标签':'简洁的英文画面描述')+'，不要解释或添加人物原本没有的特征。'},{role:'user',content:'角色：'+p.name+'\n'+String(p.prompt||'').slice(0,3500)+'\n剧情：'+scene+'\n画面要求：'+prompt}],null,undefined,cfg);
+  if(cfg.key)prompt=await ask([{role:'system',content:'你是插画提示词助手。根据角色外貌和剧情生成一幅安全的非露骨画面。只输出'+(nv?'英文 Danbooru 逗号标签':'简洁的英文画面描述')+'，不要解释或添加人物原本没有的特征。'+(useUserFace?'根据剧情决定是否描绘用户；若用户出现，明确区分用户和角色的外貌，不要混淆两人的身份。':'')},{role:'user',content:'角色：'+p.name+'\n'+String(p.prompt||'').slice(0,3500)+(useUserFace?'\n用户：'+String(user.name||S.me.name)+'\n'+String(user.bio||'').slice(0,1800):'')+'\n剧情：'+scene+'\n画面要求：'+prompt}],null,undefined,cfg);
   else if(!prompt)throw new Error('请填写聊天 API 或输入画面描述');
-  let src=await generateImage(prompt,{pid:p.id});
+  if(S.activeUserProfile!==owner||ofD()!==d)return toast('用户或剧情已切换，本次生图取消');
+  if(useUserFace&&!d.imageUserFace)return toast('用户锁脸已关闭，本次生图取消');
+  if(useUserFace&&user.faceLock!==userFace)return toast('用户锁脸参照已变更，请重新生图');
+  if(useUserFace&&!nv)prompt+='\n\n'+(roleFace?'The character and the user have separate reference faces; match the character to reference 1 and the user to reference 2, never swap identities.':'Use the reference face for the user only, never for the character.');
+  let src=await generateImage(prompt,{pid:p.id,cfg:imageCfg,faceRefs:refs});
   if(!mioImageSafe(src))throw new Error('不支持的图片格式');
   if(/^https?:\/\//i.test(src)){try{const r=await fetch(src);if(r.ok){const blob=await r.blob();if(/^image\/(png|jpeg|webp|gif)$/.test(blob.type))src=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(blob)})}}catch(_){}}
   if(!d.msgs.includes(msg))return toast('原剧情已被重回，插画未加入');(msg.art||(msg.art=[])).push({src,prompt,t:Date.now()});
@@ -3661,6 +3669,7 @@ function ofSettings(){
     <div class="of-gh">线下专属 CSS（与线上美化互不影响）</div><div class="of-g" style="padding:12px"><div class="of-chips" id="of-chips"></div><textarea class="of-css" id="of-css" spellcheck="false" placeholder="例如：.of-b{font-size:16px}">${esc((S.off&&S.off.css)||'')}</textarea><p class="of-hint">可用类名：.of-list .of-m .of-m.me .of-m.ta .of-n .of-na .of-b .of-q（对白下划线） .of-zh .of-or .of-bar .of-in .of-top .of-seg .of-pill .of-card</p><div class="of-ops"><button class="of-mini" id="of-cssa" type="button">保存并应用</button><button class="of-mini" id="of-cssn" type="button">另存为预设</button><button class="of-mini" id="of-cssd" type="button">删除预设</button><button class="of-mini" id="of-cssc" type="button">清空</button><button class="of-mini" id="of-cssi" type="button">导入</button><button class="of-mini" id="of-csse" type="button">导出</button></div></div></div>`;
   ov.querySelector('#of-ovx').onclick=()=>{ov.remove();ofRender()};
   ov.querySelector('#of-auto-image').onchange=e=>{d.autoImage=e.target.checked;save()};
+  {const row=document.createElement('label');row.className='of-r';row.innerHTML='<span>使用我的锁脸图</span>'+sw('of-user-face',d.imageUserFace===true);ov.querySelector('#of-auto-image').closest('.of-r').after(row);row.querySelector('input').onchange=e=>{if(e.target.checked&&!confirm('开启后，手动和自动线下生图会将当前用户的锁脸参照图发送至你配置的生图服务。确定开启？')){e.target.checked=false;return}d.imageUserFace=e.target.checked;save()};}
   ov.querySelector('#of-image').onclick=()=>{if(mioOfImageJobs.has(d))return toast('正在生图');ov.remove();mioOfImage(false)};
   ov.querySelector('#of-image-prompt').onclick=()=>modal(d.imagePrompt||'',v=>{d.imagePrompt=v.trim();save();ov.querySelector('#of-image-prompt .v').textContent=d.imagePrompt?'已设置 ›':'自动 ›'});
   ov.querySelectorAll('#of-pov [data-k]').forEach(b=>b.onclick=()=>{d.pov=b.dataset.k;save();ov.querySelectorAll('#of-pov [data-k]').forEach(x=>x.classList.toggle('on',x===b));toast('下一次生成起生效')});
