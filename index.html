@@ -8264,7 +8264,8 @@ function msSheet(items){
  sh.innerHTML='<div>'+items.map((it,i)=>`<button data-i="${i}"${it.danger?' class="rd"':''}>${it.html||esc(it.label)}</button>`).join('')+'</div>';void sh.offsetHeight;sh.classList.add('on');
  sh.querySelectorAll('button').forEach(b=>b.onclick=()=>{sh.classList.remove('on');const it=items[+b.dataset.i];if(it&&it.run)it.run()});
 }
-function msAvs(){const tg=msM().together,p=tg&&P(tg.pid);
+function msActiveTogether(){const tg=msM().together,p=tg&&P(tg.pid);return p&&!p.blocked&&p.boundUser===S.activeUserProfile&&(!tg.owner||tg.owner===S.activeUserProfile)?tg:null}
+function msAvs(){const tg=msActiveTogether(),p=tg&&P(tg.pid);
  return p?`<span class="ms-avs" data-ms-avs style="cursor:pointer"><i class="ms-av">${av(p)}</i><i class="ms-av">${av(msUser())}</i></span>`:`<span class="ms-avs" data-ms-avs style="cursor:pointer"><i class="ms-av">${av(msUser())}</i></span>`}
 const msRow=(t,k,i)=>`<div class="ms-r" data-ms-play="${k}:${i}">${msArt(t,'r')}<div class="mi"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div><button class="ms-dots" data-ms-menu="${k}:${i}" aria-label="更多">${rpSvg('dots')}</button></div>`;
 const MS_PAL=[['#4a3208','#d99a2c','#ffe97a'],['#0e4a4f','#2fa6a0','#b4f5ec'],['#3b1d63','#8b5fd0','#e6d3ff'],['#5a1220','#e0455a','#ffc8cf'],['#12335e','#3f7fd6','#c4dcff']];
@@ -8554,7 +8555,7 @@ function msLibrary(){
 function msMini(){const t=MS.cur;if(!t)return'';
  return `<div class="ms-mini" data-ms-open>${msArt(t,'s')}<div class="mi"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div><button data-ms-toggle aria-label="播放或暂停">${rpSvg(MS.playing?'pz':'pp',1)}</button><button data-ms-next aria-label="下一首">${rpSvg('sk',1)}</button></div>`}
 function msNP(){
- const t=MS.cur;if(!t)return'';const tg=msM().together,pt=tg&&P(tg.pid),inl=msM().lib.some(x=>x.id===t.id);
+ const t=MS.cur;if(!t)return'';const tg=msActiveTogether(),pt=tg&&P(tg.pid),inl=msM().lib.some(x=>x.id===t.id);
  return `<div class="ms-np" style="--g:${MSG[msHash(t.title||'')%MSG.length]}"><div class="ms-nptop"><button class="ms-c" data-ms-close aria-label="收起">${rpSvg('dn')}</button>${msAvs()}</div>
  <div class="ms-bigart">${msArt(t,'xl')}</div>
  <div class="ms-npinfo"><div><b>${esc(t.title)}</b><small>${esc(t.artist)}${t.album?' - '+esc(t.album):''}</small></div><span style="display:flex;gap:2px;flex:none"><button class="ms-c" data-ms-share aria-label="分享到聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 15V4M8 8l4-4 4 4"/></svg></button><button class="ms-c" data-ms-fav aria-label="收藏">${rpSvg('star',inl)}</button></span></div>
@@ -8584,23 +8585,24 @@ function msProgress(){const d=MSA.duration||0,c=MSA.currentTime||0,s=$('#ms-seek
 function msMedia(t){try{if(!('mediaSession' in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album||'',artwork:t.art?[{src:t.art,sizes:'400x400'}]:[]});navigator.mediaSession.setActionHandler('nexttrack',()=>msNext(1));navigator.mediaSession.setActionHandler('previoustrack',()=>msNext(-1))}catch(e){}}
 const MS_SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 async function msPlay(list,i){
- const t=list[i];if(!t)return;if(list!==MS.queue){MS.qqQueueJob=null;MS.qqPlayTicket=(MS.qqPlayTicket||0)+1}MS.radio=0;MS.queue=list.slice();MS.qi=i;MS.cur=t;MS.lyr=null;MS.lyk='';let url=t.url;
+ const t=list[i];if(!t)return;const owner=S.activeUserProfile,valid=()=>owner===S.activeUserProfile&&MS.cur===t;if(list!==MS.queue){MS.qqQueueJob=null;MS.qqPlayTicket=(MS.qqPlayTicket||0)+1}MS.radio=0;MS.queue=list.slice();MS.qi=i;MS.cur=t;MS.lyr=null;MS.lyk='';let url=t.url;
  let unlocked=false;
  try{
-  if(t.src==='file'){const b=await msGet(t.fileKey);if(!b)throw new Error('文件已丢失，请重新导入');if(MS.obj)URL.revokeObjectURL(MS.obj);url=MS.obj=URL.createObjectURL(b)}
+  if(t.src==='file'){const b=await msGet(t.fileKey);if(!valid())return;if(!b)throw new Error('文件已丢失，请重新导入');if(MS.obj)URL.revokeObjectURL(MS.obj);url=MS.obj=URL.createObjectURL(b)}
   else if(t.src==='qq'){
    if(!MS.unlocked){MS.unlocked=1;MS.unlocking=true;unlocked=true;MSA.src=MS_SILENT;MSA.play().catch(()=>{})}
    const r=await qqApi('song',{mid:t.mid,mediaMid:t.mediaMid||'',type:t.type||0});
-   if(MS.cur!==t)return;
+   if(!valid())return;
    const base=qqBase(),proxy=qqPlaybackURL(r.url,base),direct=qqPlaybackURL(r.direct,base);MS.alt={id:t.id,proxy,tried:!direct};url=direct||proxy;msLoadLyric(t)
   }
- }catch(e){MS.unlocking=false;toast(e.message);return}
+ }catch(e){if(valid()){MS.unlocking=false;toast(e.message)}return}
+ if(!valid())return;
  MS.unlocking=false;
  if(!url)return toast('这首歌没有可播放的音源');
  MSA.src=url;
  try{await MSA.play()}catch(e){if(!(e&&e.name==='NotSupportedError'&&t.src==='qq'))toast('无法播放：'+(e.message||'音源不可用'))}
- const m=msM();m.recent=[t,...m.recent.filter(x=>x.id!==t.id)].slice(0,20);
- if(m.together)Object.assign(m.together,{title:t.title,artist:t.artist});
+ if(!valid())return;const m=msM();m.recent=[t,...m.recent.filter(x=>x.id!==t.id)].slice(0,20);
+ const tg=msActiveTogether();if(tg)Object.assign(tg,{title:t.title,artist:t.artist});
  save();msRender();msMedia(t);
 }
 /* ---- 歌词 ---- */
@@ -8712,9 +8714,21 @@ function msShare(t){
   items.unshift({label:'分享到朋友圈',run:()=>{const n=prompt('分享文案（可留空）','');if(n!==null)mioMusicFeed(t,'me',n.trim())}},{label:'邀请角色一起听',run:()=>msSheet([...ps.map(p=>({label:p.name,run:()=>mioInviteTrack(t,p)})),{label:'取消'}])});items.push({label:'取消'});msSheet(items);
 }
 function msEndTogether(){const m=msM();m.together=null;m.pendingInvite=null;save();msRender();toast('已结束一起听')}
+function msAvMenu(){
+ const owner=S.activeUserProfile,us=S.userProfiles||[],tg=msActiveTogether(),items=[];
+ if(us.length>1)us.forEach(u=>items.push({html:`<span class="ms-pa">${av(u)}</span>用户：${esc(u.name||'未命名')}${u.id===owner?'（当前）':''}`,run:()=>{
+  if(S.activeUserProfile!==owner||u.id===owner||!S.userProfiles.some(x=>x.id===u.id))return;
+  if(busy||OF.busy)return toast('请等当前回复结束再切换用户');
+  // Stop the previous identity's queued playback and pending invite; keep library/configuration intact.
+  const m=msM();m.together=null;m.pendingInvite=null;MS.qqQueueJob=null;MS.qqPlayTicket=(MS.qqPlayTicket||0)+1;MS.sid++;MS.cur=null;MS.queue=[];MS.qi=-1;MS.lyr=null;MS.lyk='';MS.alt=null;MS.unlocking=false;MS.playing=false;MS.detail=false;MS.sub=null;MS.subList=[];MS.results=[];MS.searching=false;MS.loading=0;MS.discErr='';MS.err='';MSA.pause();MSA.removeAttribute('src');MSA.load();
+  switchUser(u.id);S.me={name:u.name||'',handle:u.handle||'',bio:u.bio||'',avatar:u.avatar||''};saveNow();msRender();toast('已切换到 '+(u.name||'未命名'));
+ }}));
+ items.push({label:tg?'更换一起听的角色':'选择一起听的角色',run:msPickChar});
+ if(tg)items.push({label:'结束一起听',danger:1,run:msEndTogether});items.push({label:'取消'});msSheet(items);
+}
 function msPickChar(){
- if(!momentBound().length&&!msM().together)return toast('还没有可选的角色，请先在「联系人设定」里创建');
- const tg=msM().together,items=momentBound().map(p=>({html:`<span class="ms-pa">${av(p)}</span>${esc(p.name)}${tg&&tg.pid===p.id?'（当前）':''}`,run:()=>{if(!MS.cur)return toast('先选一首歌');mioInviteTrack(MS.cur,p)}}));
+ if(!momentBound().length&&!msActiveTogether())return toast('还没有可选的角色，请先在「联系人设定」里创建');
+ const tg=msActiveTogether(),items=momentBound().map(p=>({html:`<span class="ms-pa">${av(p)}</span>${esc(p.name)}${tg&&tg.pid===p.id?'（当前）':''}`,run:()=>{if(!MS.cur)return toast('先选一首歌');mioInviteTrack(MS.cur,p)}}));
  if(tg)items.push({label:'结束一起听',danger:1,run:msEndTogether});
  items.push({label:'取消'});msSheet(items);
 }
@@ -8788,8 +8802,8 @@ $('#v-music').addEventListener('click',e=>{
  if(x=q('[data-ms-act]')){if(x.dataset.msAct==='import')msImport();else msLibMore();return}
  if(q('[data-ms-share]')){msShare(MS.cur);return}
  if(q('[data-ms-fav]')){msToggleLib(MS.cur);msRender();return}
- if(q('[data-ms-together]')){if(msM().together)msEndTogether();else msPickChar();return}
- if(q('[data-ms-avs]')){msPickChar();return}
+ if(q('[data-ms-together]')){if(msActiveTogether())msEndTogether();else msPickChar();return}
+ if(q('[data-ms-avs]')){msAvMenu();return}
  if(x=q('[data-ms-go]')){if(x.dataset.msGo==='lib'){MS.tab=3;MS.sub=null}else if(MS.cur)MS.detail=true;else MS.tab=1;MS.reset=1;msRender();return}
 });
 /* ===== fonts, translation, iOS chat settings ===== */
@@ -10442,7 +10456,7 @@ setInterval(dyTick,30000);document.addEventListener('visibilitychange',()=>{if(!
   const t=MS.cur,Ls=MS.lyr&&MS.lyr.id===t.id?MS.lyr.lines:null;
   let txt=t.title+(t.artist?' · '+t.artist:'');
   if(Ls&&Ls.length){const i=msLyricIdx();txt=i>=0?(Ls[i].text||'♪'):'♪'}
-  const tg=msM().together,ch=(tg&&P(tg.pid))||P(S.last)||(S.personas||[]).find(p=>!p.blocked),us=msUser();
+  const tg=msActiveTogether(),ch=tg&&P(tg.pid),us=msUser();
   const k=txt+'|'+(ch?ch.id+(ch.avatar||'').length:'')+'|'+(us?(us.avatar||'').length+(us.name||''):'');
   if(k===sig)return;sig=k;
   el.querySelector('.lw-t').textContent=txt;
