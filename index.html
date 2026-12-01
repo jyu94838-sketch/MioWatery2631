@@ -3121,6 +3121,7 @@ setTimeout(function(){finish(false)},7600);
     <button class="ios-account row" id="open-settings-profile" type="button" style="width:100%;text-align:left"><div class="av" id="m-av"></div><div><p id="ios-name">My Profile</p><small>Avatar, account and bio</small></div><span class="chev">›</span></button>
     <div class="ios-group">
       <button class="ios-row" data-setting-section="appearance"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span><span>Appearance</span><span class="ios-value" id="ios-theme">Light</span><span class="chev">›</span></button>
+      <button class="ios-row" data-setting-section="font"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 19 9 5l6 14M5 14h8M16 19l4-9 4 9m-6-3h5"/></svg></span><span>全局字体</span><span class="ios-value" id="ios-global-font">系统默认</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="innervoice"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg></span><span>Inner Voice</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="api"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg></span><span>Models & API</span><span class="chev">›</span></button><button class="ios-row" data-setting-section="imageapi"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3.5 3 3-4 4.5 6"/></svg></span><span>Image Generation API</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="visionapi"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span>Vision API</span><span class="chev">›</span></button>
@@ -3142,21 +3143,26 @@ setTimeout(function(){finish(false)},7600);
   <div class="body settings-sub" id="settings-appearance" style="display:none">
     <div class="cap">Appearance</div><div class="seg" id="c-theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="auto">System</button></div>
     <div class="cap">Status Bar</div><div class="card"><label style="margin-top:0">顶部状态栏避让（安卓浏览器全屏用）</label><select id="c-sat"><option value="auto">自动</option><option value="0">不留白</option><option value="24">24</option><option value="28">28</option><option value="32">32</option><option value="36">36</option><option value="40">40</option><option value="44">44</option><option value="48">48</option></select><p class="note">安卓浏览器「完整全屏」时，系统状态栏盖住聊天顶栏的话，选一个高度（小米常见 28–36）。只对当前这台设备生效；iOS 不需要。</p></div>
-    <div class="cap">Font</div><div class="card">
-      <label style="margin-top:0">Current Font</label><select id="font-select"></select>
-      <div class="font-preview" id="font-preview">Font预览 Aa 你好，世界 1234567890</div>
-      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="font-file" type="button" style="margin:0;flex:1">Import Font File</button><button class="btn" id="font-url" type="button" style="margin:0;flex:1">Paste Font URL</button></div>
-      <button class="btn del" id="font-del" type="button">Delete Selected Custom Font</button>
-      <label>Font Size: <b id="font-scale-v">100%</b></label><input type="range" id="font-scale" min="80" max="140" step="2" style="width:100%;padding:0;border:0;background:none">
-      <button class="btn" id="font-scale-reset" type="button">Reset Font Size</button>
-      <p class="note">支持 ttf、otf、woff、woff2。Font文件和字号只保存在本机。链接需要对方服务器允许跨域读取。字号在 iOS Safari 里对整体文字生效，个别固定字号的小字可能不跟着变。</p>
-    </div>
-    <div class="cap">Font Presets</div><div id="pz-font"></div><p class="note">Tap a preset to apply it. Presets save both font and size.</p>
+    <div class="ios-group"><button class="ios-row" data-setting-section="font"><span>全局字体设置</span><span class="chev">›</span></button></div>
     <div class="cap">Desktop Text Color</div><div class="card">
       <div style="display:flex;align-items:center;gap:12px"><input type="color" id="dtc-input" style="width:56px;height:38px;padding:0;border:0;background:none;flex:none"><div style="flex:1;min-width:0"><div style="font-size:15px">桌面软件名称颜色</div><div class="note" id="dtc-state" style="margin:2px 0 0">跟随日夜间</div></div></div>
       <button class="btn" id="dtc-reset" type="button">恢复跟随日夜间</button>
       <p class="note">只改桌面上的软件名称（含底部栏），不影响小组件和软件图标。没设置自定义颜色时，白天用深色、夜间用浅色。</p><div style="display:flex;align-items:center;gap:12px;margin-top:14px"><input type="color" id="dtm-input" style="width:56px;height:38px;padding:0;border:0;background:none;flex:none"><div style="flex:1 1 0;min-width:0;white-space:nowrap"><div style="font-size:15px">桌面时间颜色</div><div class="note" id="dtm-state" style="margin:2px 0 0">默认</div></div><button class="btn" id="dtm-reset" type="button" style="margin:0;flex:none;width:auto;min-width:0;padding:8px 14px;white-space:nowrap">恢复</button></div><div style="display:flex;align-items:center;gap:12px;margin-top:14px"><input type="color" id="ddt-input" style="width:56px;height:38px;padding:0;border:0;background:none;flex:none"><div style="flex:1 1 0;min-width:0;white-space:nowrap"><div style="font-size:15px">桌面日期颜色</div><div class="note" id="ddt-state" style="margin:2px 0 0">默认</div></div><button class="btn" id="ddt-reset" type="button" style="margin:0;flex:none;width:auto;min-width:0;padding:8px 14px;white-space:nowrap">恢复</button></div>
     </div>
+  </div>
+  <div class="body settings-sub" id="settings-font" style="display:none">
+    <div class="cap">字体与显示</div><div class="card">
+      <label style="margin-top:0">当前全局字体</label><select id="font-select"></select>
+      <div class="font-preview" id="font-preview">字体预览 Aa<br>今天也要开心呀。<br>你好，世界 1234567890</div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn fill" id="font-file" type="button" style="margin:0;flex:1">上传字体文件</button><button class="btn" id="font-url" type="button" style="margin:0;flex:1">添加字体链接</button></div>
+      <p class="note" id="font-status" role="status" aria-live="polite"></p>
+      <button class="btn del" id="font-del" type="button">删除当前自定义字体</button>
+      <button class="btn" id="font-default" type="button">恢复系统默认字体</button>
+      <label>全局字号：<b id="font-scale-v">100%</b></label><input type="range" id="font-scale" min="80" max="140" step="2" style="width:100%;padding:0;border:0;background:none">
+      <button class="btn" id="font-scale-reset" type="button">恢复默认字号</button>
+      <p class="note">支持 TTF、OTF、WOFF、WOFF2；不设应用内文件大小上限。字体文件直接保存在本机浏览器，不上传服务器，实际容量取决于设备剩余存储。链接支持 HTTPS 字体直链（需允许跨域）或 Google Fonts 样式链接。选择后全局生效，刷新后自动恢复。</p>
+    </div>
+    <div class="cap">字体预设</div><div id="pz-font"></div><p class="note">点击预设即可应用已保存的字体与字号。</p>
   </div>
   <div class="body settings-sub" id="settings-innervoice" style="display:none">
     <div class="cap">Inner Voice Presets</div><div class="card">
@@ -7389,7 +7395,7 @@ $('#wb-export').onclick=()=>{$('#wb-action-menu')?.classList.remove('on');xrExpo
 const FS=[['#c-base','cfg','base'],['#c-key','cfg','key'],['#c-model','cfg','model'],['#c-temp','cfg','temp'],['#c-hist','cfg','hist'],['#m-name','me','name'],['#m-handle','me','handle'],['#m-bio','me','bio']];
 let settingsPage='main';
 function rSettings(){
-  const showSetting=k=>{settingsPage=k;$('#v-settings').classList.toggle('detail',k!=='main');$$('#v-settings .body').forEach(e=>e.style.display='none');const target=$('#settings-'+k);if(target)target.style.display='block';if(k==='prompt')rRolePrompt();if(k==='memory'){const mode=S.cfg.memoryMode||'traditional';$('#memory-mode-traditional').checked=mode==='traditional';$('#memory-mode-vector').checked=mode==='vector';$('#c-embedding-base').value=S.cfg.embeddingBase||'';$('#c-embedding-key').value=S.cfg.embeddingKey||'';$('#c-embedding-model').value=S.cfg.embeddingModel||'text-embedding-3-small';$('#ios-memory-mode').textContent=mode==='vector'?'向量记忆':'传统记忆';$('#vector-connection-card').style.display=mode==='vector'?'block':'none';$('#vector-retrieval-card').style.display=mode==='vector'?'block':'none';$('#c-memory-topk').value=S.cfg.memoryTopK||12;$('#c-memory-minscore').value=S.cfg.memoryMinScore||0.4}$('#v-settings .bar h2').textContent=k==='main'?'设置':({'profile':'我的资料','appearance':'外观','innervoice':'心声预设','api':'模型与 API','imageapi':'生图 API','data':'数据与备份','prompt':'AI 扮演提示词','memory':'记忆模式','voice':'语音接入（MiniMax）','system':'系统（保活与通知）'}[k]||'设置');if(k==='voice'){const en=$('#c-voice-enabled');if(en)en.checked=!!S.cfg.voiceEnabled;const v=[['c-voice-base','voiceBase','https://api.minimax.io/v1'],['c-voice-key','voiceKey',''],['c-voice-group','voiceGroupId',''],['c-voice-model','voiceModel','speech-02-turbo'],['c-voice-id','voiceId','female-shaonv'],['c-voice-speed','voiceSpeed',1],['c-voice-vol','voiceVol',1],['c-voice-pitch','voicePitch',0]];v.forEach(([id,key,def])=>{const el=$('#'+id);if(el)el.value=S.cfg[key]??def})}};
+  const showSetting=k=>{settingsPage=k;$('#v-settings').classList.toggle('detail',k!=='main');$$('#v-settings .body').forEach(e=>e.style.display='none');const target=$('#settings-'+k);if(target)target.style.display='block';if(k==='font')fontUi();if(k==='prompt')rRolePrompt();if(k==='memory'){const mode=S.cfg.memoryMode||'traditional';$('#memory-mode-traditional').checked=mode==='traditional';$('#memory-mode-vector').checked=mode==='vector';$('#c-embedding-base').value=S.cfg.embeddingBase||'';$('#c-embedding-key').value=S.cfg.embeddingKey||'';$('#c-embedding-model').value=S.cfg.embeddingModel||'text-embedding-3-small';$('#ios-memory-mode').textContent=mode==='vector'?'向量记忆':'传统记忆';$('#vector-connection-card').style.display=mode==='vector'?'block':'none';$('#vector-retrieval-card').style.display=mode==='vector'?'block':'none';$('#c-memory-topk').value=S.cfg.memoryTopK||12;$('#c-memory-minscore').value=S.cfg.memoryMinScore||0.4}$('#v-settings .bar h2').textContent=k==='main'?'设置':({'profile':'我的资料','appearance':'外观','font':'全局字体','innervoice':'心声预设','api':'模型与 API','imageapi':'生图 API','data':'数据与备份','prompt':'AI 扮演提示词','memory':'记忆模式','voice':'语音接入（MiniMax）','system':'系统（保活与通知）'}[k]||'设置');if(k==='voice'){const en=$('#c-voice-enabled');if(en)en.checked=!!S.cfg.voiceEnabled;const v=[['c-voice-base','voiceBase','https://api.minimax.io/v1'],['c-voice-key','voiceKey',''],['c-voice-group','voiceGroupId',''],['c-voice-model','voiceModel','speech-02-turbo'],['c-voice-id','voiceId','female-shaonv'],['c-voice-speed','voiceSpeed',1],['c-voice-vol','voiceVol',1],['c-voice-pitch','voicePitch',0]];v.forEach(([id,key,def])=>{const el=$('#'+id);if(el)el.value=S.cfg[key]??def})}};
   $$('#v-settings [data-setting-section]').forEach(b=>b.onclick=()=>showSetting(b.dataset.settingSection));
   const openProfile=$('#open-settings-profile');if(openProfile)openProfile.onclick=()=>{showSetting('profile')};
   showSetting(settingsPage||'main');
@@ -8819,49 +8825,42 @@ Object.assign(RPI,{
 const FONT_BASE='-apple-system,"PingFang SC","Noto Sans SC","Hiragino Sans","Microsoft YaHei",sans-serif';
 const FONT_BUILTIN=[{id:'sys',name:'系统默认',stack:FONT_BASE},{id:'serif',name:'宋体 / 衬线',stack:'"Songti SC","Noto Serif SC","Source Han Serif SC",serif'},{id:'kai',name:'楷体',stack:'"Kaiti SC","STKaiti","KaiTi",serif'},{id:'round',name:'圆体',stack:'"Yuanti SC","Hiragino Maru Gothic ProN","PingFang SC",sans-serif'},{id:'mono',name:'等宽',stack:'ui-monospace,"SF Mono",Menlo,monospace'}];
 const fontDB=()=>new Promise((res,rej)=>{const r=indexedDB.open('xsj-fonts',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-async function fontPut(k,b){const d=await fontDB();return new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(b,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
-async function fontGet(k){const d=await fontDB();return new Promise((res,rej)=>{const r=d.transaction('f').objectStore('f').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-async function fontDel(k){const d=await fontDB();return new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').delete(k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
-const fontLoaded=new Set();
-async function fontLoad(f){
- if(fontLoaded.has(f.id))return true;
- try{
-  if(f.kind==='file'){const buf=await fontGet(f.id);if(!buf)throw new Error('字体文件已丢失，请重新导入');const ff=new FontFace(f.family,buf);await ff.load();document.fonts.add(ff)}
-  else if(f.kind==='url'){const ff=new FontFace(f.family,'url("'+String(f.url).replace(/"/g,'%22')+'")');await ff.load();document.fonts.add(ff)}
-  else{await new Promise((res,rej)=>{const l=document.createElement('link');l.rel='stylesheet';l.href=f.url;l.onload=res;l.onerror=()=>rej(new Error('字体样式表加载失败'));document.head.appendChild(l)});await document.fonts.load('16px "'+f.family+'"')}
-  fontLoaded.add(f.id);return true;
- }catch(e){toast('字体加载失败：'+(e.message||'请检查链接或跨域权限'));return false}
-}
-const fontStack=id=>{const b=FONT_BUILTIN.find(x=>x.id===id);if(b)return b.stack;const f=S.fonts.find(x=>x.id===id);return f?'"'+f.family+'",'+FONT_BASE:FONT_BASE};
+async function fontTransaction(mode,op){const d=await fontDB();try{return await new Promise((res,rej)=>{const t=d.transaction('f',mode),r=op(t.objectStore('f'));t.oncomplete=()=>res(r.result);t.onabort=t.onerror=()=>rej(t.error||r.error||new Error('字体存储失败'))})}finally{d.close()}}
+const fontPut=(k,b)=>fontTransaction('readwrite',s=>s.put(b,k)),fontGet=k=>fontTransaction('readonly',s=>s.get(k)),fontDel=k=>fontTransaction('readwrite',s=>s.delete(k));
+const fontLoaded=new Map(),fontInflight=new Map();
+const fontQuote=v=>JSON.stringify(String(v||'').replace(/[\u0000-\u001f\u007f]/g,''));
+function fontHttps(v){const u=new URL(String(v).trim());if(u.protocol!=='https:'||u.username||u.password)throw new Error('请使用有效的 HTTPS 字体链接');return u}
+const fontGoogle=u=>u.hostname==='fonts.googleapis.com'&&/^\/css2?$/.test(u.pathname);
+function fontUnload(id){const x=fontLoaded.get(id);if(x?.face)document.fonts.delete(x.face);if(x?.link)x.link.remove();fontLoaded.delete(id)}
+function fontLoad(f){if(fontLoaded.has(f.id))return Promise.resolve(true);if(fontInflight.has(f.id))return fontInflight.get(f.id);const task=Promise.resolve().then(async()=>{let objectUrl='',link=null;try{let face;if(f.kind==='file'){const data=await fontGet(f.id);if(!data)throw new Error('字体文件已丢失，请重新导入');objectUrl=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));face=new FontFace(f.family,'url('+fontQuote(objectUrl)+')');await face.load();document.fonts.add(face)}else if(f.kind==='url'){const u=fontHttps(f.url);face=new FontFace(f.family,'url('+fontQuote(u.href)+')');await face.load();document.fonts.add(face)}else{const u=fontHttps(f.url);if(!fontGoogle(u))throw new Error('仅支持 Google Fonts 样式链接，其他请使用字体文件直链');link=document.createElement('link');link.rel='stylesheet';link.href=u.href;link.referrerPolicy='no-referrer';await new Promise((res,rej)=>{link.onload=res;link.onerror=()=>rej(new Error('字体样式表加载失败'));document.head.appendChild(link)});const faces=await document.fonts.load('16px '+fontQuote(f.family),'Aa你好');if(!faces.length)throw new Error('找不到此字体，请检查字体名称')}fontLoaded.set(f.id,{face,link});return true}catch(e){link?.remove();toast('字体加载失败：'+(e.message||'请检查链接、存储或跨域权限'));return false}finally{if(objectUrl)URL.revokeObjectURL(objectUrl);fontInflight.delete(f.id)}});fontInflight.set(f.id,task);return task}
+const fontStack=id=>{const b=FONT_BUILTIN.find(x=>x.id===id);if(b)return b.stack;const f=S.fonts.find(x=>x.id===id);return f?fontQuote(f.family)+','+FONT_BASE:FONT_BASE};
 function applyFont(){
  let st=$('#font-style');if(!st){st=document.createElement('style');st.id='font-style';document.head.appendChild(st)}
  const sc=(Number(S.fontScale)||100)/100;
- st.textContent=':root{--sans:'+fontStack(S.fontActive)+'}html{-webkit-text-size-adjust:'+Math.round(sc*100)+'%;text-size-adjust:'+Math.round(sc*100)+'%}body{font-size:'+(15*sc).toFixed(1)+'px}';
+ st.textContent=':root{--sans:'+fontStack(S.fontActive)+'}html{-webkit-text-size-adjust:'+Math.round(sc*100)+'%;text-size-adjust:'+Math.round(sc*100)+'%}body{font-size:'+(15*sc).toFixed(1)+'px}'+(S.fontActive!=='sys'?'body :where(div,span,p,small,b,strong,label,li,h1,h2,h3,h4,button,input,textarea,select,a):not(:where(pre,pre *,code,code *,svg,svg *,[contenteditable][data-code],.mono,.mono *,#v-diary .dy,#v-diary .dy *,#dy-read,#dy-read *)){font-family:var(--sans)!important}':'');
+ const v=$('#ios-global-font');if(v)v.textContent=([...FONT_BUILTIN,...S.fonts].find(f=>f.id===S.fontActive)||FONT_BUILTIN[0]).name;
 }
-async function fontBoot(){applyFont();for(const f of S.fonts){await fontLoad(f)}applyFont()}
+async function fontBoot(){applyFont();const f=S.fonts.find(x=>x.id===S.fontActive);if(f)await fontLoad(f);applyFont()}
+let fontUiBusy=false;
 function fontUi(){
  const sel=$('#font-select');if(!sel)return;
  const all=()=>[...FONT_BUILTIN.map(x=>({id:x.id,name:x.name})),...S.fonts.map(x=>({id:x.id,name:x.name+'（自定义）'}))];
- const fill=()=>{sel.innerHTML=all().map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');sel.value=S.fontActive;$('#font-preview').style.fontFamily=fontStack(S.fontActive);$('#font-scale').value=S.fontScale;$('#font-scale-v').textContent=S.fontScale+'%';
-  pzMount('#pz-font',pzFont)};
- fill();
- const use=async id=>{const f=S.fonts.find(x=>x.id===id);if(f&&!(await fontLoad(f)))return false;S.fontActive=id;applyFont();save();fill();return true};
- sel.onchange=()=>use(sel.value);
- $('#font-file').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.ttf,.otf,.woff,.woff2,font/*';
-  i.onchange=async()=>{const file=i.files&&i.files[0];if(!file)return;const base=file.name.replace(/\.[^.]+$/,''),nm=await askText('字体名称（用于列表显示）',base);if(nm===null)return;
-   const id=uid(),f={id,name:(nm||'').trim()||base,kind:'file',family:'xf'+id};
-   try{await fontPut(id,await file.arrayBuffer())}catch(e){return toast('保存字体失败：'+e.message)}
-   S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);fontDel(id).catch(()=>{});fill();return}toast('字体已导入并启用')};
+ const fill=()=>{sel.innerHTML=all().map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');sel.value=S.fontActive;$('#font-preview').style.fontFamily=fontStack(S.fontActive);$('#font-scale').value=S.fontScale;$('#font-scale-v').textContent=S.fontScale+'%';pzMount('#pz-font',pzFont)};
+ const state=text=>{$('#font-status').textContent=text;for(const id of ['font-select','font-file','font-url','font-del','font-default'])$('#'+id).disabled=fontUiBusy};
+ const work=async(text,fn)=>{if(fontUiBusy)return;fontUiBusy=true;state(text);try{await fn()}catch(e){toast('字体操作失败：'+(e.name==='QuotaExceededError'?'本机浏览器存储空间不足':e.message))}finally{fontUiBusy=false;state('');fill()}};
+ const use=async id=>{const f=S.fonts.find(x=>x.id===id);if(f&&!(await fontLoad(f)))return false;S.fontActive=id;applyFont();save();return true};
+ fill();state(fontUiBusy?'正在处理字体，请稍候…':'');
+ sel.onchange=()=>work('正在加载字体…',()=>use(sel.value));
+ $('#font-default').onclick=()=>work('正在恢复…',()=>use('sys'));
+ $('#font-file').onclick=()=>{if(fontUiBusy)return;const i=document.createElement('input');i.type='file';i.accept='.ttf,.otf,.woff,.woff2,font/*';
+  i.onchange=()=>{const file=i.files&&i.files[0];if(!file)return;work('正在保存并加载字体，大文件可能需要一点时间…',async()=>{const base=file.name.replace(/\.[^.]+$/,''),nm=await askText('字体名称（用于列表显示）',base);if(nm===null)return;const id=uid(),f={id,name:(nm||'').trim()||base,kind:'file',family:'xf'+id,size:file.size};await fontPut(id,file);S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);await fontDel(id).catch(()=>{});return}toast('字体已导入并全局启用')})};
   i.click()};
- $('#font-url').onclick=async()=>{
-  const u=((await askText('粘贴字体链接：字体文件（ttf / otf / woff / woff2）或 Google Fonts 的 css 链接','https://...'))||'').trim();if(!u)return;
-  const id=uid(),isFile=/\.(ttf|otf|woff2?)(\?.*)?$/i.test(u);let fam=isFile?'xf'+id:decodeURIComponent((u.match(/family=([^&:;]+)/)||[])[1]||'').replace(/\+/g,' ');
-  if(!fam){const a=await askText('这个样式表里的字体名称（font-family）','例如：Noto Serif SC');if(!a||!a.trim())return;fam=a.trim()}
-  const dn=isFile?decodeURIComponent((u.split('?')[0].split('/').pop()||'').replace(/\.[^.]+$/,'')):fam,nm=await askText('字体名称（用于列表显示）',dn||'自定义字体');if(nm===null)return;
-  const f={id,name:(nm||'').trim()||dn||'自定义字体',kind:isFile?'url':'css',family:fam,url:u};
-  S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);fill();return}toast('字体已添加并启用')};
- $('#font-del').onclick=async()=>{const f=S.fonts.find(x=>x.id===sel.value);if(!f)return toast('系统自带字体不能删除');if(!confirm('删除自定义字体「'+f.name+'」？'))return;
-  if(f.kind==='file')fontDel(f.id).catch(()=>{});S.fonts=S.fonts.filter(x=>x.id!==f.id);S.fontPresets.forEach(p=>{if(p.font===f.id)p.font='sys'});if(S.fontActive===f.id)S.fontActive='sys';applyFont();save();fill()};
+ $('#font-url').onclick=()=>work('正在配置字体链接…',async()=>{
+  const raw=((await askText('粘贴 HTTPS 字体文件直链或 Google Fonts 链接','https://...'))||'').trim();if(!raw)return;const u=fontHttps(raw),id=uid(),css=fontGoogle(u);let fam=css?(u.searchParams.get('family')||'').split(':')[0].trim():'xf'+id;
+  if(css&&!fam){const a=await askText('Google Fonts 字体名称（font-family）','例如：Noto Serif SC');if(!a||!a.trim())return;fam=a.trim()}
+  let dn=css?fam:u.pathname.split('/').pop().replace(/\.[^.]+$/,'');try{dn=decodeURIComponent(dn)}catch(_){}const nm=await askText('字体名称（用于列表显示）',dn||'自定义字体');if(nm===null)return;
+  const f={id,name:(nm||'').trim()||dn||'自定义字体',kind:css?'css':'url',family:fam,url:u.href};state('正在下载字体，请稍候…');S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);return}toast('字体已添加并全局启用')});
+ $('#font-del').onclick=()=>work('正在删除字体…',async()=>{const f=S.fonts.find(x=>x.id===sel.value);if(!f)return toast('系统自带字体不能删除');if(!confirm('删除自定义字体「'+f.name+'」？'))return;if(f.kind==='file')await fontDel(f.id);fontUnload(f.id);S.fonts=S.fonts.filter(x=>x.id!==f.id);S.fontPresets.forEach(p=>{if(p.font===f.id)p.font='sys'});if(S.fontActive===f.id)S.fontActive='sys';applyFont();save()});
  $('#font-scale').oninput=e=>{S.fontScale=Number(e.target.value);$('#font-scale-v').textContent=S.fontScale+'%';applyFont()};
  $('#font-scale').onchange=()=>save();
  $('#font-scale-reset').onclick=()=>{S.fontScale=100;applyFont();save();fill()};
@@ -9053,7 +9052,7 @@ const pzSec={list:()=>S.secondaryPresets,sub:p=>(p.model||'沿用主模型')+' �
  capture:()=>({base:$('#c-secondary-base').value.trim(),key:$('#c-secondary-key').value,model:$('#c-secondary-model').value.trim()}),
  add:p=>S.secondaryPresets.push(p),remove:p=>{S.secondaryPresets=S.secondaryPresets.filter(x=>x.id!==p.id)}};
 const pzFont={list:()=>S.fontPresets,sub:p=>{const f=[...FONT_BUILTIN,...S.fonts].find(x=>x.id===p.font);return (f?f.name:'系统默认')+' · '+(p.scale||100)+'%'},active:p=>(p.font||'sys')===S.fontActive&&(p.scale||100)===S.fontScale,
- apply:async p=>{const f=S.fonts.find(x=>x.id===p.font);if(f&&!(await fontLoad(f)))return;S.fontActive=p.font||'sys';S.fontScale=p.scale||100;applyFont();save();fontUi()},
+ apply:async p=>{if(fontUiBusy)return;const f=S.fonts.find(x=>x.id===p.font);if(f&&!(await fontLoad(f)))return;S.fontActive=p.font||'sys';S.fontScale=p.scale||100;applyFont();save();fontUi()},
  capture:()=>({font:S.fontActive,scale:S.fontScale}),add:p=>S.fontPresets.push(p),remove:p=>{S.fontPresets=S.fontPresets.filter(x=>x.id!==p.id)}};
 function pzInitAll(){pzMount('#pz-api',pzApi);pzMount('#pz-sec',pzSec)}
 
@@ -9947,7 +9946,7 @@ const dyMine=d=>dyOwn(d)!=='me'||((d.uid||(S.userProfiles[0]||{}).id)===S.active
 const dyDate=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const dyList=()=>S.diaries.filter(d=>dyOwn(d)===DY.owner&&dyMine(d)&&(d.type||'long')===DY.tab).sort((a,b)=>b.time-a.time);
 const dyFx=()=>D().fx==='none'?'':'dy-fx-'+D().fx;
-const dyVars=()=>{const c=D();return `--dy-font:${c.font?fontStack(c.font):'inherit'};--dy-size:${c.size}px;--dy-lh:${c.lh}`};
+const dyVars=()=>{const c=D(),f=S.fonts.find(x=>x.id===c.font);if(f&&!fontLoaded.has(f.id))fontLoad(f);return `--dy-font:${c.font?fontStack(c.font):'inherit'};--dy-size:${c.size}px;--dy-lh:${c.lh}`};
 function dyParse(raw){
  raw=String(raw||'').trim().replace(/^```[a-z]*\n?|```$/g,'').trim();
  const TL=/^\s*[#*>\s\-]*(?:标题|標題|题目|題目|title|タイトル|제목)[\s*]*[:：]\s*[*\s]*(.+?)[*\s]*$/i;
@@ -10052,7 +10051,7 @@ async function dySaveCard(){
  try{
   const c=D(),o=DY.owner,u=who(o),dc=c.deco[o]||{},dark=document.documentElement.dataset.theme==='dark',W=900,P=56;
   const col=dark?{bg:'#262626',name:'#c4c4c4',sub:'#7a7a7a',txt:'#e9e9e9',bd:'#333333'}:{bg:'#ffffff',name:'#111111',sub:'#b3b3b3',txt:'#111111',bd:'#ececec'};
-  const stack=c.font?fontStack(c.font):'-apple-system,"PingFang SC","Noto Sans SC",sans-serif',sans='-apple-system,"PingFang SC","Noto Sans SC",sans-serif';
+  const f=S.fonts.find(x=>x.id===c.font);if(f)await fontLoad(f);const stack=c.font?fontStack(c.font):'-apple-system,"PingFang SC","Noto Sans SC",sans-serif',sans='-apple-system,"PingFang SC","Noto Sans SC",sans-serif';
   const cv=document.createElement('canvas'),x=cv.getContext('2d'),text=(dc.text||'').trim()||'点这里写一句装饰文案';
   x.font='40px '+stack;const lines=[];
   text.split('\n').forEach(par=>{let ln='';for(const ch of par){if(ln&&x.measureText(ln+ch).width>W-2*P){lines.push(ln);ln=ch}else ln+=ch}lines.push(ln)});
@@ -10215,7 +10214,7 @@ function ppPrint(owner,img,opt){
 async function ppSave(p){
  try{
   const W=840,H=1010,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d'),c=D();
-  const sans='-apple-system,"PingFang SC","Noto Sans SC",sans-serif',ff=c.font?fontStack(c.font):sans;
+  const f=S.fonts.find(x=>x.id===c.font);if(f)await fontLoad(f);const sans='-apple-system,"PingFang SC","Noto Sans SC",sans-serif',ff=c.font?fontStack(c.font):sans;
   x.fillStyle='#fff';x.fillRect(0,0,W,H);
   const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=p.img});
   x.fillStyle='#e6e6e6';x.fillRect(40,40,760,760);x.drawImage(im,40,40,760,760);
