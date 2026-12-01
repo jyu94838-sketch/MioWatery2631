@@ -3121,7 +3121,7 @@ setTimeout(function(){finish(false)},7600);
     <button class="ios-account row" id="open-settings-profile" type="button" style="width:100%;text-align:left"><div class="av" id="m-av"></div><div><p id="ios-name">My Profile</p><small>Avatar, account and bio</small></div><span class="chev">›</span></button>
     <div class="ios-group">
       <button class="ios-row" data-setting-section="appearance"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span><span>Appearance</span><span class="ios-value" id="ios-theme">Light</span><span class="chev">›</span></button>
-      <button class="ios-row" data-setting-section="font"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 19 9 5l6 14M5 14h8M16 19l4-9 4 9m-6-3h5"/></svg></span><span>全局字体</span><span class="ios-value" id="ios-global-font">系统默认</span><span class="chev">›</span></button>
+      <button class="ios-row" data-setting-section="font"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 19 9 5l6 14M5 14h8M16 19l4-9 4 9m-6-3h5"/></svg></span><span>Global Font</span><span class="ios-value" id="ios-global-font">System Default</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="innervoice"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg></span><span>Inner Voice</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="api"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg></span><span>Models & API</span><span class="chev">›</span></button><button class="ios-row" data-setting-section="imageapi"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3.5 3 3-4 4.5 6"/></svg></span><span>Image Generation API</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="visionapi"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span>Vision API</span><span class="chev">›</span></button>
@@ -3143,7 +3143,7 @@ setTimeout(function(){finish(false)},7600);
   <div class="body settings-sub" id="settings-appearance" style="display:none">
     <div class="cap">Appearance</div><div class="seg" id="c-theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="auto">System</button></div>
     <div class="cap">Status Bar</div><div class="card"><label style="margin-top:0">顶部状态栏避让（安卓浏览器全屏用）</label><select id="c-sat"><option value="auto">自动</option><option value="0">不留白</option><option value="24">24</option><option value="28">28</option><option value="32">32</option><option value="36">36</option><option value="40">40</option><option value="44">44</option><option value="48">48</option></select><p class="note">安卓浏览器「完整全屏」时，系统状态栏盖住聊天顶栏的话，选一个高度（小米常见 28–36）。只对当前这台设备生效；iOS 不需要。</p></div>
-    <div class="ios-group"><button class="ios-row" data-setting-section="font"><span>全局字体设置</span><span class="chev">›</span></button></div>
+    <div class="ios-group"><button class="ios-row" data-setting-section="font"><span>Global Font Settings</span><span class="chev">›</span></button></div>
     <div class="cap">Desktop Text Color</div><div class="card">
       <div style="display:flex;align-items:center;gap:12px"><input type="color" id="dtc-input" style="width:56px;height:38px;padding:0;border:0;background:none;flex:none"><div style="flex:1;min-width:0"><div style="font-size:15px">桌面软件名称颜色</div><div class="note" id="dtc-state" style="margin:2px 0 0">跟随日夜间</div></div></div>
       <button class="btn" id="dtc-reset" type="button">恢复跟随日夜间</button>
@@ -3151,18 +3151,18 @@ setTimeout(function(){finish(false)},7600);
     </div>
   </div>
   <div class="body settings-sub" id="settings-font" style="display:none">
-    <div class="cap">字体与显示</div><div class="card">
-      <label style="margin-top:0">当前全局字体</label><select id="font-select"></select>
-      <div class="font-preview" id="font-preview">字体预览 Aa<br>今天也要开心呀。<br>你好，世界 1234567890</div>
-      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn fill" id="font-file" type="button" style="margin:0;flex:1">上传字体文件</button><button class="btn" id="font-url" type="button" style="margin:0;flex:1">添加字体链接</button></div>
+    <div class="cap">Font & Display</div><div class="card">
+      <label style="margin-top:0">Current Font</label><select id="font-select"></select>
+      <div class="font-preview" id="font-preview">Font Preview Aa<br>Make today a beautiful day.<br>Hello, world 1234567890</div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn fill" id="font-file" type="button" style="margin:0;flex:1">Upload Font File</button><button class="btn" id="font-url" type="button" style="margin:0;flex:1">Add Font URL</button></div>
       <p class="note" id="font-status" role="status" aria-live="polite"></p>
-      <button class="btn del" id="font-del" type="button">删除当前自定义字体</button>
-      <button class="btn" id="font-default" type="button">恢复系统默认字体</button>
-      <label>全局字号：<b id="font-scale-v">100%</b></label><input type="range" id="font-scale" min="80" max="140" step="2" style="width:100%;padding:0;border:0;background:none">
-      <button class="btn" id="font-scale-reset" type="button">恢复默认字号</button>
-      <p class="note">支持 TTF、OTF、WOFF、WOFF2；不设应用内文件大小上限。字体文件直接保存在本机浏览器，不上传服务器，实际容量取决于设备剩余存储。链接支持 HTTPS 字体直链（需允许跨域）或 Google Fonts 样式链接。选择后全局生效，刷新后自动恢复。</p>
+      <button class="btn del" id="font-del" type="button">Delete Selected Custom Font</button>
+      <button class="btn" id="font-default" type="button">Restore Default Font</button>
+      <label>Font Size: <b id="font-scale-v">100%</b></label><input type="range" id="font-scale" min="80" max="140" step="2" style="width:100%;padding:0;border:0;background:none">
+      <button class="btn" id="font-scale-reset" type="button">Reset Font Size</button>
+      <p class="note">Supports TTF, OTF, WOFF and WOFF2 with no app-imposed size limit. Files stay in this browser; available storage depends on your device. HTTPS font URLs require cross-origin access. Google Fonts stylesheet links are supported. Fonts apply globally and persist after refresh.</p>
     </div>
-    <div class="cap">字体预设</div><div id="pz-font"></div><p class="note">点击预设即可应用已保存的字体与字号。</p>
+    <div class="cap">Font Presets</div><div id="pz-font"></div><p class="note">Tap a preset to apply its saved font and size.</p>
   </div>
   <div class="body settings-sub" id="settings-innervoice" style="display:none">
     <div class="cap">Inner Voice Presets</div><div class="card">
@@ -7395,7 +7395,7 @@ $('#wb-export').onclick=()=>{$('#wb-action-menu')?.classList.remove('on');xrExpo
 const FS=[['#c-base','cfg','base'],['#c-key','cfg','key'],['#c-model','cfg','model'],['#c-temp','cfg','temp'],['#c-hist','cfg','hist'],['#m-name','me','name'],['#m-handle','me','handle'],['#m-bio','me','bio']];
 let settingsPage='main';
 function rSettings(){
-  const showSetting=k=>{settingsPage=k;$('#v-settings').classList.toggle('detail',k!=='main');$$('#v-settings .body').forEach(e=>e.style.display='none');const target=$('#settings-'+k);if(target)target.style.display='block';if(k==='font')fontUi();if(k==='prompt')rRolePrompt();if(k==='memory'){const mode=S.cfg.memoryMode||'traditional';$('#memory-mode-traditional').checked=mode==='traditional';$('#memory-mode-vector').checked=mode==='vector';$('#c-embedding-base').value=S.cfg.embeddingBase||'';$('#c-embedding-key').value=S.cfg.embeddingKey||'';$('#c-embedding-model').value=S.cfg.embeddingModel||'text-embedding-3-small';$('#ios-memory-mode').textContent=mode==='vector'?'向量记忆':'传统记忆';$('#vector-connection-card').style.display=mode==='vector'?'block':'none';$('#vector-retrieval-card').style.display=mode==='vector'?'block':'none';$('#c-memory-topk').value=S.cfg.memoryTopK||12;$('#c-memory-minscore').value=S.cfg.memoryMinScore||0.4}$('#v-settings .bar h2').textContent=k==='main'?'设置':({'profile':'我的资料','appearance':'外观','font':'全局字体','innervoice':'心声预设','api':'模型与 API','imageapi':'生图 API','data':'数据与备份','prompt':'AI 扮演提示词','memory':'记忆模式','voice':'语音接入（MiniMax）','system':'系统（保活与通知）'}[k]||'设置');if(k==='voice'){const en=$('#c-voice-enabled');if(en)en.checked=!!S.cfg.voiceEnabled;const v=[['c-voice-base','voiceBase','https://api.minimax.io/v1'],['c-voice-key','voiceKey',''],['c-voice-group','voiceGroupId',''],['c-voice-model','voiceModel','speech-02-turbo'],['c-voice-id','voiceId','female-shaonv'],['c-voice-speed','voiceSpeed',1],['c-voice-vol','voiceVol',1],['c-voice-pitch','voicePitch',0]];v.forEach(([id,key,def])=>{const el=$('#'+id);if(el)el.value=S.cfg[key]??def})}};
+  const showSetting=k=>{settingsPage=k;$('#v-settings').classList.toggle('detail',k!=='main');$$('#v-settings .body').forEach(e=>e.style.display='none');const target=$('#settings-'+k);if(target)target.style.display='block';if(k==='font')fontUi();if(k==='prompt')rRolePrompt();if(k==='memory'){const mode=S.cfg.memoryMode||'traditional';$('#memory-mode-traditional').checked=mode==='traditional';$('#memory-mode-vector').checked=mode==='vector';$('#c-embedding-base').value=S.cfg.embeddingBase||'';$('#c-embedding-key').value=S.cfg.embeddingKey||'';$('#c-embedding-model').value=S.cfg.embeddingModel||'text-embedding-3-small';$('#ios-memory-mode').textContent=mode==='vector'?'向量记忆':'传统记忆';$('#vector-connection-card').style.display=mode==='vector'?'block':'none';$('#vector-retrieval-card').style.display=mode==='vector'?'block':'none';$('#c-memory-topk').value=S.cfg.memoryTopK||12;$('#c-memory-minscore').value=S.cfg.memoryMinScore||0.4}$('#v-settings .bar h2').textContent=k==='main'?'设置':({'profile':'我的资料','appearance':'外观','font':'Global Font','innervoice':'心声预设','api':'模型与 API','imageapi':'生图 API','data':'数据与备份','prompt':'AI 扮演提示词','memory':'记忆模式','voice':'语音接入（MiniMax）','system':'系统（保活与通知）'}[k]||'设置');if(k==='voice'){const en=$('#c-voice-enabled');if(en)en.checked=!!S.cfg.voiceEnabled;const v=[['c-voice-base','voiceBase','https://api.minimax.io/v1'],['c-voice-key','voiceKey',''],['c-voice-group','voiceGroupId',''],['c-voice-model','voiceModel','speech-02-turbo'],['c-voice-id','voiceId','female-shaonv'],['c-voice-speed','voiceSpeed',1],['c-voice-vol','voiceVol',1],['c-voice-pitch','voicePitch',0]];v.forEach(([id,key,def])=>{const el=$('#'+id);if(el)el.value=S.cfg[key]??def})}};
   $$('#v-settings [data-setting-section]').forEach(b=>b.onclick=()=>showSetting(b.dataset.settingSection));
   const openProfile=$('#open-settings-profile');if(openProfile)openProfile.onclick=()=>{showSetting('profile')};
   showSetting(settingsPage||'main');
@@ -8312,7 +8312,7 @@ function msHome(){
  const fvTile=msTile(`<div class="ms-art tile fv">${rpSvg('star',1)}</div>`,`喜爱歌曲 <i class="rs">${rpSvg('star',1)}</i>`,lib.length?lib.length+' 首歌曲':'歌单','data-ms-favs');
  const recTiles=rec.map((t,i)=>msTile(msArt(t,'tile'),esc(t.title),esc(t.artist),`data-ms-play="r:${i}"`)).join('');
  const added=lib.slice(0,12).map((t,i)=>msTile(msArt(t,'tile'),esc(t.title),esc(t.artist),`data-ms-play="l:${i}"`)).join('');
- return ((!qqOn()||qqCfg().managed&&MS.qqConnected!==true)?`<div class="ms-e">${MS.qqAutoBusy?'正在准备独立音乐连接…':esc(MS.qqAutoError||'QQ 音乐 · 使用自己的账号扫码登录')}<br><button class="ms-retry" data-ms-qqset>扫码登录 QQ 音乐</button></div>`:'')+`<div class="ms-h">专属精选推荐</div><div class="ms-row ms-hs ms-snap">${cA}${cB}${cC}${cD}</div>`
+ return msQQLoginBanner(true)+`<div class="ms-h">专属精选推荐</div><div class="ms-row ms-hs ms-snap">${cA}${cB}${cC}${cD}</div>`
   +`<div class="ms-h">最近播放${rpSvg('chr')}</div><div class="ms-row ms-hs">${stTile}${fvTile}${recTiles}</div>`
   +(lib.length?`<div class="ms-h">最近添加${rpSvg('chr')}</div><div class="ms-row ms-hs">${added}</div>`:'')
   +(rec.length||lib.length?'':'<p class="ms-note">还没有播放记录。去「新发现」听点新歌，这里会出现为你定制的推荐。</p>');
@@ -8334,6 +8334,8 @@ const qqCustomMode=()=>msM().qqMode==='custom'||(msM().qqMode!=='managed'&&!!msM
 // Keep per-browser generated keys out of exported chat/character backups.
 const qqCfg=()=>{if(qqCustomMode()){const c=msM().qq||{};return{base:qqNormalizeBase(c.base),key:String(c.key||'').trim(),managed:false}}const key=qqManagedKey();return {base:QQ_MANAGED_BASE,key,managed:true}};
 const qqOn=()=>{const c=qqCfg();return !msM().qqSignedOut&&!!(c.base&&c.key)};
+function msQQChecking(){return !qqCustomMode()&&!msM().qqSignedOut&&(MS.qqAutoBusy||!MS.qqAutoAttempted)}
+function msQQLoginBanner(home=false){if(msQQChecking()){if(home&&qqManagedKey())return '';return '<div class="ms-e">正在恢复音乐连接…</div>'}if(MS.qqAutoError&&!msM().qqSignedOut&&!qqCustomMode())return `<div class="ms-e">${esc(MS.qqAutoError)}<br><button class="ms-retry" data-ms-qqset>重新连接</button></div>`;if(!qqOn()||qqCfg().managed&&MS.qqConnected!==true)return `<div class="ms-e">QQ 音乐 · 使用自己的账号扫码登录<br><button class="ms-retry" data-ms-qqset>扫码登录 QQ 音乐</button></div>`;return ''}
 const qqBase=()=>String(qqCfg().base||'').replace(/\/+$/,'');
 function qqPlaybackURL(value,base){if(!value)return'';try{const v=String(value);const u=new URL(v.startsWith('/api/music/')?base+v:v,base+'/');if(!/^https?:$/.test(u.protocol)||u.username||u.password)return'';if(location.protocol==='https:'&&u.protocol!=='https:')return'';return u.href}catch(_){return''}}
 async function qqApi(path,body){
@@ -8369,8 +8371,8 @@ async function msAutoQQ(force=false){
   let s;
   try{s=await qqApi('status')}catch(e){if(qqCustomMode())return;if(e.status!==401||e.detail==='not_logged_in')throw e;localStorage.removeItem(QQ_MANAGED_STORAGE);msM().disc=null;save();await qqEnroll();if(qqCustomMode())return;s=await qqApi('status')}
   if(qqCustomMode())return;MS.qqConnected=!!s.connected;
-  if(s.connected){msM().qqSignedOut=false;save();MS.discErr='';msLoadDisc(true)}else{MS.discErr='';login=true}
- }catch(e){if(!qqCustomMode()){MS.qqAutoError=e.name==='AbortError'?'音乐连接超时，请重试':e instanceof TypeError?'无法连接音乐后端，请稍后重试':(e.message||'QQ 音乐连接失败');MS.qqConnected=false}}
+  if(s.connected){msM().qqSignedOut=false;save();MS.discErr='';msLoadDisc()}else{MS.discErr='';login=true}
+ }catch(e){if(!qqCustomMode()){MS.qqAutoError=e.name==='AbortError'?'音乐连接超时，请重试':e instanceof TypeError?'无法连接音乐后端，请稍后重试':(e.message||'QQ 音乐连接失败');MS.qqConnected=undefined}}
  finally{MS.qqAutoBusy=false;msRender()}
  if(login&&!qqCustomMode()){if($('#v-music').classList.contains('on'))msQQLogin();else MS.qqAutoAttempted=false}
 }
@@ -8405,7 +8407,7 @@ async function msLoadDisc(force){
 function msDiscEnsure(){const d=msM().disc;if(!qqOn()||MS.discLoading||MS.discErr||MS.qqAutoBusy||qqCfg().managed&&MS.qqConnected!==true)return;if(d&&d.pls&&Date.now()-d.ts<216e5)return;msLoadDisc()}
 function msBrowse(){
  const d=msM().disc,chr=rpSvg('chr');
- if(!qqOn()||qqCfg().managed&&MS.qqConnected!==true)return`<div class="ms-e">${MS.qqAutoBusy?'正在准备独立音乐连接…':esc(MS.qqAutoError||'扫码登录你自己的 QQ 音乐账号，即可同步歌单。')}<br><button class="ms-retry" data-ms-qqset>扫码登录</button></div>`;
+ if(msQQChecking()&&qqManagedKey()){if(!d?.pls?.length)return msSkel()}else{const banner=msQQLoginBanner();if(banner)return banner}
  if(!d||!d.pls||!d.pls.length){
   if(MS.discErr)return`<div class="ms-e">${esc(MS.discErr)}<br><button class="ms-retry" data-ms-retry>重试</button> <button class="ms-retry alt" data-ms-qqset>连接设置</button></div>`;
   return msSkel()
@@ -8473,6 +8475,8 @@ async function msQQLogout(){
  try{if(cfg.managed)await qqApi('logout',{});if(scope!==qqScope())return;qqClearPages();msM().qqSignedOut=true;msM().disc=null;MS.qqConnected=false;MS.qqAutoAttempted=true;MS.qqAutoError='';MS.discErr='';MS.qqSongs=[];MS.sub=null;MS.qqQueueJob=null;MS.qqPlayTicket=(MS.qqPlayTicket||0)+1;MS.sid++;MS.results=[];MS.loading=0;MS.err='';if(MS.cur?.src==='qq'){MSA.pause();MSA.removeAttribute('src');MSA.load();MS.cur=null;MS.queue=[];MS.playing=false}save();msRender();toast(cfg.managed?'已退出 QQ 音乐账号':'已断开本机连接')}catch(e){toast(e.message||'退出失败，请重试')}finally{qqLogoutBusy=false}
 }
 function msQQSetup(){
+  if(msQQChecking()&&qqManagedKey())return toast('正在恢复 QQ 音乐连接，请稍候');
+  if(MS.qqAutoError&&!qqCustomMode()&&!msM().qqSignedOut)return msAutoQQ(true);
   if(qqCustomMode())return msSheetW([{label:'当前：原有自定义后端'},{label:'测试原有后端',run:()=>msQQTest(true)},{label:'使用原有后端扫码登录',run:msQQLogin},{label:'修改后端地址与密钥',run:msQQAsk},{label:'切换到内置扫码服务（保留原配置）',run:msQQUseManaged},{label:'取消'}]);
   if(!qqOn()||MS.qqConnected!==true)return msSheetW([{label:'内置服务扫码登录 QQ 音乐',run:()=>msAutoQQ(true)},{label:'使用原有自定义后端',run:msQQUseCustom},{label:'取消'}]);
   msSheetW([
@@ -8823,16 +8827,16 @@ Object.assign(RPI,{
  no:'<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>'});
 /* custom fonts */
 const FONT_BASE='-apple-system,"PingFang SC","Noto Sans SC","Hiragino Sans","Microsoft YaHei",sans-serif';
-const FONT_BUILTIN=[{id:'sys',name:'系统默认',stack:FONT_BASE},{id:'serif',name:'宋体 / 衬线',stack:'"Songti SC","Noto Serif SC","Source Han Serif SC",serif'},{id:'kai',name:'楷体',stack:'"Kaiti SC","STKaiti","KaiTi",serif'},{id:'round',name:'圆体',stack:'"Yuanti SC","Hiragino Maru Gothic ProN","PingFang SC",sans-serif'},{id:'mono',name:'等宽',stack:'ui-monospace,"SF Mono",Menlo,monospace'}];
+const FONT_BUILTIN=[{id:'sys',name:'System Default',stack:FONT_BASE},{id:'serif',name:'Serif',stack:'"Songti SC","Noto Serif SC","Source Han Serif SC",serif'},{id:'kai',name:'Kai Style',stack:'"Kaiti SC","STKaiti","KaiTi",serif'},{id:'round',name:'Rounded',stack:'"Yuanti SC","Hiragino Maru Gothic ProN","PingFang SC",sans-serif'},{id:'mono',name:'Monospace',stack:'ui-monospace,"SF Mono",Menlo,monospace'}];
 const fontDB=()=>new Promise((res,rej)=>{const r=indexedDB.open('xsj-fonts',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-async function fontTransaction(mode,op){const d=await fontDB();try{return await new Promise((res,rej)=>{const t=d.transaction('f',mode),r=op(t.objectStore('f'));t.oncomplete=()=>res(r.result);t.onabort=t.onerror=()=>rej(t.error||r.error||new Error('字体存储失败'))})}finally{d.close()}}
+async function fontTransaction(mode,op){const d=await fontDB();try{return await new Promise((res,rej)=>{const t=d.transaction('f',mode),r=op(t.objectStore('f'));t.oncomplete=()=>res(r.result);t.onabort=t.onerror=()=>rej(t.error||r.error||new Error('Font storage failed'))})}finally{d.close()}}
 const fontPut=(k,b)=>fontTransaction('readwrite',s=>s.put(b,k)),fontGet=k=>fontTransaction('readonly',s=>s.get(k)),fontDel=k=>fontTransaction('readwrite',s=>s.delete(k));
 const fontLoaded=new Map(),fontInflight=new Map();
 const fontQuote=v=>JSON.stringify(String(v||'').replace(/[\u0000-\u001f\u007f]/g,''));
-function fontHttps(v){const u=new URL(String(v).trim());if(u.protocol!=='https:'||u.username||u.password)throw new Error('请使用有效的 HTTPS 字体链接');return u}
+function fontHttps(v){const u=new URL(String(v).trim());if(u.protocol!=='https:'||u.username||u.password)throw new Error('Use a valid HTTPS font URL');return u}
 const fontGoogle=u=>u.hostname==='fonts.googleapis.com'&&/^\/css2?$/.test(u.pathname);
 function fontUnload(id){const x=fontLoaded.get(id);if(x?.face)document.fonts.delete(x.face);if(x?.link)x.link.remove();fontLoaded.delete(id)}
-function fontLoad(f){if(fontLoaded.has(f.id))return Promise.resolve(true);if(fontInflight.has(f.id))return fontInflight.get(f.id);const task=Promise.resolve().then(async()=>{let objectUrl='',link=null;try{let face;if(f.kind==='file'){const data=await fontGet(f.id);if(!data)throw new Error('字体文件已丢失，请重新导入');objectUrl=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));face=new FontFace(f.family,'url('+fontQuote(objectUrl)+')');await face.load();document.fonts.add(face)}else if(f.kind==='url'){const u=fontHttps(f.url);face=new FontFace(f.family,'url('+fontQuote(u.href)+')');await face.load();document.fonts.add(face)}else{const u=fontHttps(f.url);if(!fontGoogle(u))throw new Error('仅支持 Google Fonts 样式链接，其他请使用字体文件直链');link=document.createElement('link');link.rel='stylesheet';link.href=u.href;link.referrerPolicy='no-referrer';await new Promise((res,rej)=>{link.onload=res;link.onerror=()=>rej(new Error('字体样式表加载失败'));document.head.appendChild(link)});const faces=await document.fonts.load('16px '+fontQuote(f.family),'Aa你好');if(!faces.length)throw new Error('找不到此字体，请检查字体名称')}fontLoaded.set(f.id,{face,link});return true}catch(e){link?.remove();toast('字体加载失败：'+(e.message||'请检查链接、存储或跨域权限'));return false}finally{if(objectUrl)URL.revokeObjectURL(objectUrl);fontInflight.delete(f.id)}});fontInflight.set(f.id,task);return task}
+function fontLoad(f){if(fontLoaded.has(f.id))return Promise.resolve(true);if(fontInflight.has(f.id))return fontInflight.get(f.id);const task=Promise.resolve().then(async()=>{let objectUrl='',link=null;try{let face;if(f.kind==='file'){const data=await fontGet(f.id);if(!data)throw new Error('Font file is missing. Import it again.');objectUrl=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));face=new FontFace(f.family,'url('+fontQuote(objectUrl)+')');await face.load();document.fonts.add(face)}else if(f.kind==='url'){const u=fontHttps(f.url);face=new FontFace(f.family,'url('+fontQuote(u.href)+')');await face.load();document.fonts.add(face)}else{const u=fontHttps(f.url);if(!fontGoogle(u))throw new Error('Only Google Fonts stylesheets and direct font URLs are supported');link=document.createElement('link');link.rel='stylesheet';link.href=u.href;link.referrerPolicy='no-referrer';await new Promise((res,rej)=>{link.onload=res;link.onerror=()=>rej(new Error('Font stylesheet failed to load'));document.head.appendChild(link)});const faces=await document.fonts.load('16px '+fontQuote(f.family),'Aa你好');if(!faces.length)throw new Error('Font not found. Check its family name.')}fontLoaded.set(f.id,{face,link});return true}catch(e){link?.remove();toast('Font failed to load: '+(e.message||'Check URL, storage or cross-origin permissions'));return false}finally{if(objectUrl)URL.revokeObjectURL(objectUrl);fontInflight.delete(f.id)}});fontInflight.set(f.id,task);return task}
 const fontStack=id=>{const b=FONT_BUILTIN.find(x=>x.id===id);if(b)return b.stack;const f=S.fonts.find(x=>x.id===id);return f?fontQuote(f.family)+','+FONT_BASE:FONT_BASE};
 function applyFont(){
  let st=$('#font-style');if(!st){st=document.createElement('style');st.id='font-style';document.head.appendChild(st)}
@@ -8844,23 +8848,23 @@ async function fontBoot(){applyFont();const f=S.fonts.find(x=>x.id===S.fontActiv
 let fontUiBusy=false;
 function fontUi(){
  const sel=$('#font-select');if(!sel)return;
- const all=()=>[...FONT_BUILTIN.map(x=>({id:x.id,name:x.name})),...S.fonts.map(x=>({id:x.id,name:x.name+'（自定义）'}))];
+ const all=()=>[...FONT_BUILTIN.map(x=>({id:x.id,name:x.name})),...S.fonts.map(x=>({id:x.id,name:x.name+' (Custom)'}))];
  const fill=()=>{sel.innerHTML=all().map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');sel.value=S.fontActive;$('#font-preview').style.fontFamily=fontStack(S.fontActive);$('#font-scale').value=S.fontScale;$('#font-scale-v').textContent=S.fontScale+'%';pzMount('#pz-font',pzFont)};
  const state=text=>{$('#font-status').textContent=text;for(const id of ['font-select','font-file','font-url','font-del','font-default'])$('#'+id).disabled=fontUiBusy};
- const work=async(text,fn)=>{if(fontUiBusy)return;fontUiBusy=true;state(text);try{await fn()}catch(e){toast('字体操作失败：'+(e.name==='QuotaExceededError'?'本机浏览器存储空间不足':e.message))}finally{fontUiBusy=false;state('');fill()}};
+ const work=async(text,fn)=>{if(fontUiBusy)return;fontUiBusy=true;state(text);try{await fn()}catch(e){toast('Font operation failed: '+(e.name==='QuotaExceededError'?'Not enough browser storage':e.message))}finally{fontUiBusy=false;state('');fill()}};
  const use=async id=>{const f=S.fonts.find(x=>x.id===id);if(f&&!(await fontLoad(f)))return false;S.fontActive=id;applyFont();save();return true};
- fill();state(fontUiBusy?'正在处理字体，请稍候…':'');
- sel.onchange=()=>work('正在加载字体…',()=>use(sel.value));
- $('#font-default').onclick=()=>work('正在恢复…',()=>use('sys'));
+ fill();state(fontUiBusy?'Processing font…':'');
+ sel.onchange=()=>work('Loading font…',()=>use(sel.value));
+ $('#font-default').onclick=()=>work('Restoring…',()=>use('sys'));
  $('#font-file').onclick=()=>{if(fontUiBusy)return;const i=document.createElement('input');i.type='file';i.accept='.ttf,.otf,.woff,.woff2,font/*';
-  i.onchange=()=>{const file=i.files&&i.files[0];if(!file)return;work('正在保存并加载字体，大文件可能需要一点时间…',async()=>{const base=file.name.replace(/\.[^.]+$/,''),nm=await askText('字体名称（用于列表显示）',base);if(nm===null)return;const id=uid(),f={id,name:(nm||'').trim()||base,kind:'file',family:'xf'+id,size:file.size};await fontPut(id,file);S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);await fontDel(id).catch(()=>{});return}toast('字体已导入并全局启用')})};
+  i.onchange=()=>{const file=i.files&&i.files[0];if(!file)return;work('Saving and loading font… Large files may take a moment.',async()=>{const base=file.name.replace(/\.[^.]+$/,''),nm=await askText('Font display name',base);if(nm===null)return;const id=uid(),f={id,name:(nm||'').trim()||base,kind:'file',family:'xf'+id,size:file.size};await fontPut(id,file);S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);await fontDel(id).catch(()=>{});return}toast('Font imported and applied globally')})};
   i.click()};
- $('#font-url').onclick=()=>work('正在配置字体链接…',async()=>{
-  const raw=((await askText('粘贴 HTTPS 字体文件直链或 Google Fonts 链接','https://...'))||'').trim();if(!raw)return;const u=fontHttps(raw),id=uid(),css=fontGoogle(u);let fam=css?(u.searchParams.get('family')||'').split(':')[0].trim():'xf'+id;
-  if(css&&!fam){const a=await askText('Google Fonts 字体名称（font-family）','例如：Noto Serif SC');if(!a||!a.trim())return;fam=a.trim()}
-  let dn=css?fam:u.pathname.split('/').pop().replace(/\.[^.]+$/,'');try{dn=decodeURIComponent(dn)}catch(_){}const nm=await askText('字体名称（用于列表显示）',dn||'自定义字体');if(nm===null)return;
-  const f={id,name:(nm||'').trim()||dn||'自定义字体',kind:css?'css':'url',family:fam,url:u.href};state('正在下载字体，请稍候…');S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);return}toast('字体已添加并全局启用')});
- $('#font-del').onclick=()=>work('正在删除字体…',async()=>{const f=S.fonts.find(x=>x.id===sel.value);if(!f)return toast('系统自带字体不能删除');if(!confirm('删除自定义字体「'+f.name+'」？'))return;if(f.kind==='file')await fontDel(f.id);fontUnload(f.id);S.fonts=S.fonts.filter(x=>x.id!==f.id);S.fontPresets.forEach(p=>{if(p.font===f.id)p.font='sys'});if(S.fontActive===f.id)S.fontActive='sys';applyFont();save()});
+ $('#font-url').onclick=()=>work('Configuring font URL…',async()=>{
+  const raw=((await askText('Paste an HTTPS font file URL or Google Fonts link','https://...'))||'').trim();if(!raw)return;const u=fontHttps(raw),id=uid(),css=fontGoogle(u);let fam=css?(u.searchParams.get('family')||'').split(':')[0].trim():'xf'+id;
+  if(css&&!fam){const a=await askText('Google Fonts family name (font-family)','e.g. Noto Serif SC');if(!a||!a.trim())return;fam=a.trim()}
+  let dn=css?fam:u.pathname.split('/').pop().replace(/\.[^.]+$/,'');try{dn=decodeURIComponent(dn)}catch(_){}const nm=await askText('Font display name',dn||'Custom Font');if(nm===null)return;
+  const f={id,name:(nm||'').trim()||dn||'Custom Font',kind:css?'css':'url',family:fam,url:u.href};state('Downloading font…');S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);return}toast('Font added and applied globally')});
+ $('#font-del').onclick=()=>work('Deleting font…',async()=>{const f=S.fonts.find(x=>x.id===sel.value);if(!f)return toast('Built-in fonts cannot be deleted');if(!confirm('Delete custom font “'+f.name+'”?'))return;if(f.kind==='file')await fontDel(f.id);fontUnload(f.id);S.fonts=S.fonts.filter(x=>x.id!==f.id);S.fontPresets.forEach(p=>{if(p.font===f.id)p.font='sys'});if(S.fontActive===f.id)S.fontActive='sys';applyFont();save()});
  $('#font-scale').oninput=e=>{S.fontScale=Number(e.target.value);$('#font-scale-v').textContent=S.fontScale+'%';applyFont()};
  $('#font-scale').onchange=()=>save();
  $('#font-scale-reset').onclick=()=>{S.fontScale=100;applyFont();save();fill()};
@@ -9051,7 +9055,7 @@ const pzSec={list:()=>S.secondaryPresets,sub:p=>(p.model||'沿用主模型')+' �
  apply:p=>{[['base','c-secondary-base','secondaryBase'],['key','c-secondary-key','secondaryKey'],['model','c-secondary-model','secondaryModel']].forEach(([k,id,ck])=>{const e=$('#'+id);if(e)e.value=p[k]||'';S.cfg[ck]=p[k]||''});save()},
  capture:()=>({base:$('#c-secondary-base').value.trim(),key:$('#c-secondary-key').value,model:$('#c-secondary-model').value.trim()}),
  add:p=>S.secondaryPresets.push(p),remove:p=>{S.secondaryPresets=S.secondaryPresets.filter(x=>x.id!==p.id)}};
-const pzFont={list:()=>S.fontPresets,sub:p=>{const f=[...FONT_BUILTIN,...S.fonts].find(x=>x.id===p.font);return (f?f.name:'系统默认')+' · '+(p.scale||100)+'%'},active:p=>(p.font||'sys')===S.fontActive&&(p.scale||100)===S.fontScale,
+const pzFont={list:()=>S.fontPresets,sub:p=>{const f=[...FONT_BUILTIN,...S.fonts].find(x=>x.id===p.font);return (f?f.name:'System Default')+' · '+(p.scale||100)+'%'},active:p=>(p.font||'sys')===S.fontActive&&(p.scale||100)===S.fontScale,
  apply:async p=>{if(fontUiBusy)return;const f=S.fonts.find(x=>x.id===p.font);if(f&&!(await fontLoad(f)))return;S.fontActive=p.font||'sys';S.fontScale=p.scale||100;applyFont();save();fontUi()},
  capture:()=>({font:S.fontActive,scale:S.fontScale}),add:p=>S.fontPresets.push(p),remove:p=>{S.fontPresets=S.fontPresets.filter(x=>x.id!==p.id)}};
 function pzInitAll(){pzMount('#pz-api',pzApi);pzMount('#pz-sec',pzSec)}
