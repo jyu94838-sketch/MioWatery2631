@@ -66,7 +66,7 @@ with db() as c:
     for table in ('messages','group_messages'):
         if 'sticker' not in {r['name'] for r in c.execute('PRAGMA table_info('+table+')')}:
             c.execute('ALTER TABLE '+table+' ADD COLUMN sticker INTEGER')
-    for column,kind in [('ai_allowed','INTEGER NOT NULL DEFAULT 0'),('ai_since','INTEGER NOT NULL DEFAULT 0'),('memory_allowed','INTEGER NOT NULL DEFAULT 0'),('memory_since','INTEGER NOT NULL DEFAULT 0')]:
+    for column,kind in [('ai_allowed','INTEGER NOT NULL DEFAULT 0'),('ai_since','INTEGER NOT NULL DEFAULT 0'),('memory_allowed','INTEGER NOT NULL DEFAULT 0'),('memory_since','INTEGER NOT NULL DEFAULT 0'),('is_admin','INTEGER NOT NULL DEFAULT 0'),('muted_until','INTEGER NOT NULL DEFAULT 0')]:
         if column not in {r['name'] for r in c.execute('PRAGMA table_info(group_members)')}:
             c.execute('ALTER TABLE group_members ADD COLUMN '+column+' '+kind)
     if 'bot_id' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
@@ -128,6 +128,12 @@ class GroupCreate(BaseModel):
 class GroupInvite(BaseModel):
     peers: list[str] = Field(min_length=1,max_length=11)
 
+class GroupMute(Peer):
+    seconds: int = Field(ge=0,le=2592000)
+
+class GroupAdmin(Peer):
+    admin: bool
+
 class GroupSend(BaseModel):
     nonce: str = Field(min_length=16,max_length=64)
     content: str = Field(default='',max_length=4000)
@@ -157,7 +163,7 @@ def require_friend(c,a,b):
 
 @app.get('/health')
 def health():
-    return {'ok':True,'service':'mio-online','anonymous_groups':True}
+    return {'ok':True,'service':'mio-online','anonymous_groups':True,'group_moderation':True}
 
 @app.post('/register')
 def register(p:Profile, request:Request):
@@ -277,6 +283,13 @@ def group_member(c,gid,a):
     if not m:fail(403,'你尚未加入此群聊')
     return m
 
+def group_role(c,gid,a,member):
+    owner=c.execute('SELECT creator FROM chat_groups WHERE id=?',(gid,)).fetchone()[0]
+    return 'owner' if owner==a else 'admin' if member['is_admin'] else 'member'
+
+def require_unmuted(member):
+    if member['muted_until']>int(time.time()):fail(403,'你已被群管理员禁言')
+
 def invite_group(c,gid,a,peers):
     ids=list(dict.fromkeys(str(x).upper() for x in peers))
     if not ids or a in ids:fail(400,'请选择其他好友')
@@ -315,9 +328,31 @@ def create_group(p:GroupCreate,authorization:str=Header(default='')):
 @app.get('/groups/{gid}/members')
 def group_members(gid:str,authorization:str=Header(default='')):
     with db() as c:
-        a=auth(c,authorization)['id'];group_member(c,gid,a)
-        rows=c.execute('SELECT u.id,u.name,u.avatar,m.accepted FROM group_members m JOIN users u ON u.id=m.uid WHERE m.gid=? AND (m.accepted=1 OR m.inviter=?)',(gid,a)).fetchall()
-        return {'members':[dict(r) for r in rows if not blocked(c,a,r['id'])]}
+        a=auth(c,authorization)['id'];member=group_member(c,gid,a)
+        owner=c.execute('SELECT creator FROM chat_groups WHERE id=?',(gid,)).fetchone()[0]
+        rows=c.execute('SELECT u.id,u.name,u.avatar,m.accepted,m.is_admin,m.muted_until FROM group_members m JOIN users u ON u.id=m.uid WHERE m.gid=? AND (m.accepted=1 OR m.inviter=?)',(gid,a)).fetchall()
+        return {'role':group_role(c,gid,a,member),'members':[{**dict(r),'role':'owner' if r['id']==owner else 'admin' if r['is_admin'] else 'member'} for r in rows if not blocked(c,a,r['id'])]}
+
+@app.post('/groups/{gid}/mute')
+def group_mute(gid:str,p:GroupMute,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];actor=group_member(c,gid,a);role=group_role(c,gid,a,actor)
+        if role=='member':fail(403,'只有群主或管理员可以禁言')
+        target=group_member(c,gid,p.peer.upper());target_role=group_role(c,gid,p.peer.upper(),target)
+        if a==p.peer.upper() or target_role=='owner' or (role=='admin' and target_role=='admin'):fail(403,'不能禁言该成员')
+        rate(c,'group-mute:'+a,60)
+        until=int(time.time())+p.seconds if p.seconds else 0
+        c.execute('UPDATE group_members SET muted_until=? WHERE gid=? AND uid=?',(until,gid,p.peer.upper()))
+        return {'ok':True,'muted_until':until}
+
+@app.post('/groups/{gid}/admin')
+def group_admin(gid:str,p:GroupAdmin,authorization:str=Header(default='')):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];actor=group_member(c,gid,a)
+        if group_role(c,gid,a,actor)!='owner' or a==p.peer.upper():fail(403,'只有群主可以设置其他管理员')
+        group_member(c,gid,p.peer.upper());rate(c,'group-admin:'+a,30)
+        c.execute('UPDATE group_members SET is_admin=?,muted_until=CASE WHEN ? THEN 0 ELSE muted_until END WHERE gid=? AND uid=?',(int(p.admin),int(p.admin),gid,p.peer.upper()))
+        return {'ok':True}
 
 @app.post('/groups/{gid}/invite')
 def group_invite(gid:str,p:GroupInvite,authorization:str=Header(default='')):
@@ -338,7 +373,12 @@ def group_accept(gid:str,authorization:str=Header(default='')):
 @app.post('/groups/{gid}/leave')
 def group_leave(gid:str,authorization:str=Header(default='')):
     with db() as c:
-        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];c.execute('DELETE FROM group_members WHERE gid=? AND uid=?',(gid,a));c.execute('DELETE FROM group_members WHERE gid=? AND inviter=? AND accepted=0',(gid,a));c.execute('UPDATE group_bots SET active=0,claim_token=\'\' WHERE gid=? AND owner=?',(gid,a));return {'ok':True}
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];c.execute('DELETE FROM group_members WHERE gid=? AND uid=?',(gid,a));c.execute('DELETE FROM group_members WHERE gid=? AND inviter=? AND accepted=0',(gid,a));c.execute('UPDATE group_bots SET active=0,claim_token=\'\' WHERE gid=? AND owner=?',(gid,a))
+        if c.execute('SELECT 1 FROM chat_groups WHERE id=? AND creator=?',(gid,a)).fetchone():
+            successor=c.execute('SELECT uid FROM group_members WHERE gid=? AND accepted=1 ORDER BY is_admin DESC,rowid LIMIT 1',(gid,)).fetchone()
+            if successor:
+                c.execute('UPDATE chat_groups SET creator=? WHERE id=?',(successor['uid'],gid));c.execute('UPDATE group_members SET is_admin=0,muted_until=0 WHERE gid=? AND uid=?',(gid,successor['uid']))
+        return {'ok':True}
 
 def group_visible_sql():
     return 'NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.owner=? AND b.peer=m.sender) OR (b.peer=? AND b.owner=m.sender))'
@@ -361,7 +401,7 @@ def group_messages(gid:str,after:int=0,before:int=0,authorization:str=Header(def
         if after:rows=c.execute(sql+' AND m.id>? ORDER BY m.id LIMIT ?',(gid,joined,a,a,after,cap)).fetchall()
         else:rows=c.execute(sql+' AND (?=0 OR m.id<?) ORDER BY m.id DESC LIMIT ?',(gid,joined,a,a,before,before,cap)).fetchall()[::-1]
         if rows and not before and rows[-1]['id']>member['read_cursor']:c.execute('UPDATE group_members SET read_cursor=max(read_cursor,?) WHERE gid=? AND uid=?',(rows[-1]['id'],gid,a))
-        return {'messages':[public_group_message(r,a) for r in rows],'more':len(rows)==cap}
+        return {'messages':[public_group_message(r,a) for r in rows],'more':len(rows)==cap,'muted':member['muted_until']>int(time.time()),'muted_until':member['muted_until']}
 
 @app.get('/groups/{gid}/receipts')
 def group_receipts(gid:str,authorization:str=Header(default='')):
@@ -372,7 +412,7 @@ def group_receipts(gid:str,authorization:str=Header(default='')):
 @app.post('/groups/{gid}/send')
 def group_send(gid:str,p:GroupSend,authorization:str=Header(default='')):
     with db() as c:
-        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];group_member(c,gid,a);rate(c,'send:'+a,50)
+        c.execute('BEGIN IMMEDIATE');a=auth(c,authorization)['id'];require_unmuted(group_member(c,gid,a));rate(c,'send:'+a,50)
         text=p.content.strip();image=safe_image(p.image)
         if not (text or image):fail(400,'不能发送空消息')
         row=c.execute('SELECT * FROM group_messages WHERE gid=? AND sender=? AND nonce=?',(gid,a,p.nonce)).fetchone()
