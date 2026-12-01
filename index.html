@@ -3276,7 +3276,7 @@ setTimeout(function(){finish(false)},7600);
 <div id="modal"><div><textarea></textarea><div class="bt"><button class="btn no">取消</button><button class="btn fill ok">保存</button></div></div></div>
 <div id="toast"></div>
 
-<script src="online.js?v=9"></script>
+<script src="online.js?v=10"></script>
 <script>
 (async function(){
 
@@ -11726,6 +11726,8 @@ function mioGroupEdit(g){
  document.body.appendChild(mask);
 }
 function mioGroupOptions(g){go('mio-group-settings')}
+const mioRoleMuted=(g,id)=>Number(g.roleMutes?.[id]||0)>Date.now();
+function mioGroupMuteRoles(g){const owner=S.activeUserProfile;iosSheet({title:'角色禁言管理',items:mioMembers(g).map(p=>({label:p.name+(mioRoleMuted(g,p.id)?' · 已禁言':''),av:av(p),run:()=>{if(S.activeUserProfile!==owner||!mioGroups().includes(g))return;const set=ms=>{if(S.activeUserProfile!==owner||!mioGroups().includes(g))return;g.roleMutes={...(g.roleMutes||{})};if(ms)g.roleMutes[p.id]=Date.now()+ms;else delete g.roleMutes[p.id];save();toast(ms?'已禁言 '+p.name:'已解除禁言');mioGroupSettingsRender()};iosSheet({title:p.name,items:[...[['10 分钟',600000],['1 小时',3600000],['24 小时',86400000],['7 天',604800000],['30 天',2592000000]].map(([label,ms])=>({label:'禁言 '+label,run:()=>set(ms)})),...(mioRoleMuted(g,p.id)?[{label:'解除禁言',run:()=>set(0)}]:[])]})}}))})}
 function mioGroupSettingsRender(){const g=mioGroup();if(!g)return back();const refresh=()=>mioGroupSettingsRender();const items=[
  {label:'群成员 / 群名称',run:()=>mioGroupEdit(g)},
  {label:g.anonymous?'关闭角色随机匿名':'开启角色随机匿名',run:()=>{if(mioGroupJobs.has(g.id))return toast('请等本轮回复结束');g.anonymous=!g.anonymous;save();refresh();toast(g.anonymous?'每轮随机部分角色匿名，用户保持实名':'本群后续角色消息恢复实名')}},
@@ -11738,6 +11740,7 @@ function mioGroupSettingsRender(){const g=mioGroup();if(!g)return back();const r
  {label:'删除群聊',red:true,run:()=>{if(mioGroupJobs.has(g.id))return toast('请等待回复结束');if(!confirm('确定删除此群聊和群聊记录？单聊不受影响。'))return;const a=mioGroups();a.splice(a.indexOf(g),1);save();back()}}
 ];const row=(x,i)=>`<div class="is-c is-tap" role="button" tabindex="0" data-g-option="${i}"><span class="is-t"><b${x.red?' style="color:#ff3b30"':''}>${esc(x.label)}</b></span><span class="is-chev">${rpSvg('chr')}</span></div>`;
  const body=$('#gc-settings-body');body.innerHTML=`<div class="is-wrap"><div class="is-g"><div class="is-c is-prof"><span class="is-t"><b>${esc(g.name)}</b><small>${mioMembers(g).length+1} 位成员</small></span></div></div><div class="is-h">群聊管理</div><div class="is-g">${items.slice(0,3).map(row).join('')}</div><div class="is-h">角色互动</div><div class="is-g"><div class="is-c"><span class="is-t"><b>角色之间主动互动</b><small>角色互相接话，每轮最多追加一次回复</small></span><span class="is-sw"><input type="checkbox" id="gc-interaction" ${g.roleInteraction!==false?'checked':''}><i></i></span></div></div><div class="is-h">聊天外观</div><div class="is-g">${items.slice(3,8).map((x,i)=>row(x,i+3)).join('')}</div><div class="is-h">群聊管理</div><div class="is-g">${row(items[8],8)}</div></div>`;
+ items.push({label:'角色禁言管理',run:()=>mioGroupMuteRoles(g)});body.querySelectorAll('.is-g')[1].insertAdjacentHTML('beforeend',row(items[9],9));
  body.querySelectorAll('[data-g-option]').forEach(el=>{el.onclick=()=>items[+el.dataset.gOption].run();el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}});$('#gc-interaction').onchange=e=>{g.roleInteraction=e.target.checked;save()};
 }
 function mioGroupSearch(g){
@@ -11785,9 +11788,10 @@ function mioSplitGroupReply(text){const parts=String(text||'').trim().split(/\r?
 async function mioGroupSend(continueOnly=false,image=''){
  const g=mioGroup(),ta=$('#gc-ta');if(!g||mioGroupJobs.has(g.id))return;
  const text=continueOnly?'':ta.value.trim();if(!continueOnly&&!text&&!image)return;if(image&&!mioImageSafe(image))return toast('图片格式不受支持');
- const all=mioMembers(g);if(all.length<2)return toast('群聊至少需要两个有效角色');
- const owner=S.activeUserProfile,mentioned=all.filter(p=>text.includes('@'+p.name)),offset=(g.turn||0)%all.length;
- const speakers=mentioned.length?mentioned:[...all.slice(offset),...all.slice(0,offset)].slice(0,Math.min(3,all.length));
+ const all=mioMembers(g);if(all.length<2)return toast('群聊至少需要两个有效角色');const available=all.filter(p=>!mioRoleMuted(g,p.id));
+ if(!available.length){if(!continueOnly){g.msgs.push({pid:'me',content:text,t:Date.now(),anonymous:false,...(image?{image}:{})});ta.value='';save();mioGroupRender()}return toast('所有角色均已禁言')}
+ const owner=S.activeUserProfile,mentioned=available.filter(p=>text.includes('@'+p.name)),offset=(g.turn||0)%available.length;
+ const speakers=mentioned.length?mentioned:[...available.slice(offset),...available.slice(0,offset)].slice(0,Math.min(3,available.length));
  if(!speakers.every(p=>(chatCfg(p.id)||S.cfg).key))return toast('请先填写聊天 API Key');
  const shuffled=[...speakers];for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]}
  const anonCount=g.anonymous?(shuffled.length>1?1+Math.floor(Math.random()*(shuffled.length-1)):Math.floor(Math.random()*2)):0,anonymousIds=new Set(shuffled.slice(0,anonCount).map(p=>p.id));
@@ -11797,7 +11801,7 @@ async function mioGroupSend(continueOnly=false,image=''){
  try{
   const sequence=[...speakers];if(g.roleInteraction!==false&&!mentioned.length&&speakers.length>1)sequence.push(speakers[0]);
   for(const [turn,p] of sequence.entries()){
-   if(S.activeUserProfile!==owner||!mioMembers(g).some(x=>x.id===p.id))break;
+   if(S.activeUserProfile!==owner||!mioMembers(g).some(x=>x.id===p.id))break;if(mioRoleMuted(g,p.id))continue;
    const anonymous=anonymousIds.has(p.id);job.name=p.name;job.pid=p.id;job.anonymous=anonymous;render();
    const transcript=g.msgs.slice(-30).map(m=>(m.anonymous?'匿名成员':m.pid==='me'?S.me.name:(P(m.pid)||{}).name||m.name||'角色')+'：'+(m.image?'[图片] ':'')+m.content).join('\n');
    const hist=g.msgs.slice(-8).map(m=>({role:m.pid===p.id?'assistant':'user',content:(m.anonymous?'匿名成员':m.pid==='me'?S.me.name:(P(m.pid)||{}).name||m.name||'角色')+'：'+m.content,t:m.t}));
@@ -11805,9 +11809,9 @@ async function mioGroupSend(continueOnly=false,image=''){
    const follow=turn>=speakers.length,interaction=g.roleInteraction!==false;const reply=await ask([{role:'system',content:sys+'\n\n【多人群聊】本群成员：'+all.map(x=>x.name).join('、')+'。你只扮演「'+p.name+'」，不要代替其他成员发言，不要泄露单聊私密内容。'+(interaction?'这是多人对话，不是轮流和用户单聊。其他角色也是交谈对象，可以直接称呼、接话、追问、反驳、开玩笑，尤其上一位角色刚说过的话；避免重复向用户问同样的问题。':'自然回应用户。')+'像真实聊天一样发1–4条短消息，每条独占一行，不要编号，只输出你自己的聊天文字。'+(follow?'这一轮是角色间追加互动，优先回复其他角色刚发的消息；没有合适的话就只输出 [SKIP]。':'')+(anonymous?'你本轮使用匿名身份，其他成员可能实名。借匿名自然说出符合人设、平时不敢当面说的真实想法、在意、委屈或疑问；不要刻意煽情，不要编造秘密，不要泄露私聊内容或真实身份。':'你本轮实名发言，照常接话。')+'不要猜测、揭露或暗示匿名成员的真实身份。'},{role:'user',content:mioVisionContent('群聊最新消息：\n'+transcript+'\n请自然接话。',g.msgs.slice(-12).filter(m=>m.pid==='me'))}],null,undefined,chatCfg(p.id)||S.cfg);
    if(S.activeUserProfile!==owner)break;
    if(!reply.trim()||reply.trim()==='[SKIP]')continue;
-   const parts=mioSplitGroupReply(reply);for(let i=0;i<parts.length;i++){if(S.activeUserProfile!==owner||!mioMembers(g).some(x=>x.id===p.id))break;if(i)await new Promise(resolve=>setTimeout(resolve,350));if(S.activeUserProfile!==owner)break;g.msgs.push({pid:p.id,name:p.name,content:parts[i],t:Date.now(),anonymous});save();render()}
+   const parts=mioSplitGroupReply(reply);for(let i=0;i<parts.length;i++){if(S.activeUserProfile!==owner||!mioMembers(g).some(x=>x.id===p.id))break;if(i)await new Promise(resolve=>setTimeout(resolve,350));if(S.activeUserProfile!==owner||mioRoleMuted(g,p.id))break;g.msgs.push({pid:p.id,name:p.name,content:parts[i],t:Date.now(),anonymous});save();render()}
   }
-  g.turn=(offset+speakers.length)%all.length;save();
+  g.turn=(offset+speakers.length)%available.length;save();
  }catch(e){toast('群聊回复失败：'+e.message)}
  finally{mioGroupJobs.delete(g.id);render()}
 }
