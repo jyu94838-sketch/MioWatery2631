@@ -62,6 +62,7 @@ async def apply(nickname:str=Form(...),image:UploadFile=File(...)):
     with db() as c:
         c.execute('BEGIN IMMEDIATE');n=state(c)
         if not n['open']:raise HTTPException(409,'报名已关闭')
+        if c.execute('SELECT coalesce(sum(length(image)),0) FROM applications').fetchone()[0]+len(raw)>380*1024*1024:raise HTTPException(409,'报名材料存储已满，请联系管理员')
         rate(c,'apply-global',90);token=secrets.token_hex(32);id=secrets.token_hex(16)
         c.execute('INSERT INTO applications(id,token_hash,nickname,image,mime,created) VALUES(?,?,?,?,?,?)',(id,digest(token),nickname,raw,mime,int(time.time()*1000)))
         return {'token':token,'status':'pending','id':id}
