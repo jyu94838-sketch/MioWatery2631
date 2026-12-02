@@ -6,11 +6,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Mio水汪汪">
+<meta name="apple-mobile-web-app-title" content="水汪汪Miao版">
 <meta name="theme-color" id="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
-<title>Mio水汪汪</title>
+<title>水汪汪Miao版</title>
 <style>
 :root{color-scheme:light;--bg:#fff;--p:#f3f4f5;--ink:#0f1419;--sub:#6b7480;--line:#eaecee;--ai:#eceef0;--me:#111;--me-ink:#fff;--fld:#fff;--av:#e3e5e8;--t2:#333;--err:#d93636;--shade:rgba(0,0,0,.35);
 --sans:-apple-system,"PingFang SC","Noto Sans SC","Hiragino Sans","Microsoft YaHei",sans-serif}
@@ -7773,7 +7773,7 @@ async function kaScreen(on){
 }
 function kaWav(){const sr=8000,n=sr*2,buf=new ArrayBuffer(44+n),v=new DataView(buf),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128+(i%400<2?1:0));return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))}
 function kaArtMake(){try{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#111';x.fillRect(0,0,256,256);x.fillStyle='#fff';x.font='bold 64px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('Mio',128,128);return c.toDataURL('image/png')}catch(e){return''}}
-function kaMeta(title,artist){try{if(!('mediaSession' in navigator))return;if(typeof MS!=='undefined'&&MS&&MS.playing)return;navigator.mediaSession.metadata=new MediaMetadata({title:title||'Mio水汪汪',artist:artist||'保持在线中',album:'Mio水汪汪',artwork:kaArt_?[{src:kaArt_,sizes:'256x256',type:'image/png'}]:[]});navigator.mediaSession.playbackState='playing'}catch(e){}}
+function kaMeta(title,artist){try{if(!('mediaSession' in navigator))return;if(typeof MS!=='undefined'&&MS&&MS.playing)return;navigator.mediaSession.metadata=new MediaMetadata({title:title||'水汪汪Miao版',artist:artist||'保持在线中',album:'水汪汪Miao版',artwork:kaArt_?[{src:kaArt_,sizes:'256x256',type:'image/png'}]:[]});navigator.mediaSession.playbackState='playing'}catch(e){}}
 async function keepAlive(on){
  kaScreen(on);
  if(on){
@@ -7797,12 +7797,12 @@ document.addEventListener('visibilitychange',()=>{if(S.cfg.keepAlive&&!document.
 addEventListener('pageshow',()=>{if(S.cfg.keepAlive)keepAlive(true)});
 document.addEventListener('pointerdown',()=>{if(S.cfg.keepAlive&&(!kaA||kaA.paused))keepAlive(true)},{passive:true});
 let unreadN=0;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){unreadN=0;try{const r=navigator.clearAppBadge&&navigator.clearAppBadge();r&&r.catch&&r.catch(()=>{})}catch(e){}document.title='Mio水汪汪'}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){unreadN=0;try{const r=navigator.clearAppBadge&&navigator.clearAppBadge();r&&r.catch&&r.catch(()=>{})}catch(e){}document.title='水汪汪Miao版'}});
 function notifyMsg(pid,m){
  if(S.cfg.notifyPopup===false)return;const p=P(pid);if(!p)return;
  if(stack[stack.length-1]==='chat'&&cur===pid&&!document.hidden)return;
  const txt=String(m.content||'').replace(/\s+/g,' ').slice(0,80)||'[新消息]';if(S.cfg.keepAlive&&kaA)kaMeta(p.name,txt);
- if(document.hidden){unreadN++;try{const r=navigator.setAppBadge&&navigator.setAppBadge(unreadN);r&&r.catch&&r.catch(()=>{})}catch(e){}document.title='('+unreadN+') Mio水汪汪';xsjSysNotify(p,txt,pid);return}
+ if(document.hidden){unreadN++;try{const r=navigator.setAppBadge&&navigator.setAppBadge(unreadN);r&&r.catch&&r.catch(()=>{})}catch(e){}document.title='('+unreadN+') 水汪汪Miao版';xsjSysNotify(p,txt,pid);return}
  let b=$('#ban');if(!b){b=document.createElement('div');b.id='ban';document.body.appendChild(b)}
  b.innerHTML=`<div class="av">${av(p)}</div><div class="bt"><b>${esc(p.name)}</b><span>${esc(txt)}</span></div>`;
  b.onclick=()=>{b.classList.remove('on');cur=pid;go('chat')};
@@ -8297,7 +8297,7 @@ function sysInit(){
  nt.checked=S.cfg.notifyPopup!==false;nt.onchange=()=>{S.cfg.notifyPopup=nt.checked;save()};
  const show=()=>{st.textContent='系统通知权限：'+(('Notification' in window)?({granted:'已允许',denied:'已拒绝（需在系统设置里改）',default:'未设置'})[Notification.permission]:'当前浏览器不支持')+'。iOS 需先「添加到主屏幕」，且不保证后台一定送达。';try{navigator.serviceWorker.getRegistration().then(r=>{st.textContent+=' Service Worker：'+(r?'已就绪':'未注册（需 https 且已上传 sw.js）')}).catch(()=>{st.textContent+=' Service Worker：不可用（需要 https）'})}catch(e){st.textContent+=' Service Worker：不支持'}};show();
  $('#notify-perm').onclick=async()=>{if(!('Notification' in window))return toast('当前浏览器不支持系统通知');try{await Notification.requestPermission()}catch(e){}show()};
- const tb=$('#notify-test');if(tb)tb.onclick=async()=>{if(!('Notification' in window))return toast('当前浏览器不支持系统通知');if(Notification.permission!=='granted'){try{await Notification.requestPermission()}catch(e){}show()}if(Notification.permission!=='granted')return toast('还没有通知权限');toast('5 秒后发送，请现在切到后台或锁屏');setTimeout(()=>xsjSysNotify({name:'Mio水汪汪',avatar:''},'这是一条测试通知，点它回到小手机',''),5000)};
+ const tb=$('#notify-test');if(tb)tb.onclick=async()=>{if(!('Notification' in window))return toast('当前浏览器不支持系统通知');if(Notification.permission!=='granted'){try{await Notification.requestPermission()}catch(e){}show()}if(Notification.permission!=='granted')return toast('还没有通知权限');toast('5 秒后发送，请现在切到后台或锁屏');setTimeout(()=>xsjSysNotify({name:'水汪汪Miao版',avatar:''},'这是一条测试通知，点它回到小手机',''),5000)};
 }
 function secApiInit(){
  const g=id=>$('#'+id);if(!g('pull-sec-models'))return;
@@ -9845,7 +9845,7 @@ function lfGachaTab(){
   const odds=GC_TIERS.map(T=>'<div><i style="background:'+T.color+'"></i><b>'+T.name+'</b><span>'+T.title+'</span><em>'+T.w+'/16</em></div>').join('');
   const list=done.map(c=>{const T=GC_TIERS[c.tier-1],st=lfCpStatus(c);return '<button type="button" class="gc-cp'+(st?' dead':'')+'" data-a="cpv:'+c.id+'" style="--c:'+T.color+'"><i></i><span><b>'+esc(T.title)+'</b><small>'+T.name+' · 有效期至 '+lfCpDate(c.exp)+'</small></span><em>'+(st||'查看')+'</em></button>'}).join('');
   return '<div class="gc"><div class="gc-info"><div><b>'+g.tk+'</b><span>次扭蛋机会</span></div><p>每购物 2 次可摇 1 次 · 当前进度 '+g.cnt+'/2</p></div>'
-   +'<div class="gc-m" id="gc-m"><div class="gc-cap"><span>Mio水汪汪</span></div><div class="gc-glass"><div class="gc-pile">'+balls+'</div></div>'
+   +'<div class="gc-m" id="gc-m"><div class="gc-cap"><span>水汪汪Miao版</span></div><div class="gc-glass"><div class="gc-pile">'+balls+'</div></div>'
    +'<div class="gc-body"><div class="gc-row"><div class="gc-tip"><b>HOW TO</b><span>购物 2 次</span><span>得 1 次机会</span><span>转动旋钮</span><span>点球开券</span></div><button type="button" class="gc-dial'+(g.tk?'':' off')+'" data-a="gcspin" aria-label="摇一次"><i class="gc-ring"></i><i class="gc-knob"></i><i class="gc-mark"></i></button><span class="gc-slot"></span></div>'
    +'<div class="gc-low"><div class="gc-outlet"><span>GACHA</span>'+(pendAll.length>3?'<i class="gc-more">+'+(pendAll.length-3)+'</i>':'')+'<div class="gc-tray">'+tray+'</div></div><div class="gc-note"><i>注意</i><span>每次只出一颗</span><span>券有有效期</span><span>购物券结算时抵扣</span></div></div></div></div>'
    +'<div class="gc-hint">'+(pend.length?'点一下掉出来的球，拆开看看':g.tk?'转动旋钮，摇一次':'去购物或点外卖，攒够 2 次就能摇')+'</div>'
@@ -14502,27 +14502,37 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
   <div class="miao-credit-inner">
     <div class="miao-credit-scroll">
       <div class="credit-eyebrow">ABOUT · CREDITS</div>
-      <h2 id="miao-credits-title">Mio水汪汪 · Miao二改版</h2>
+      <h2 id="miao-credits-title">水汪汪Miao版</h2>
       <p style="text-align:center"><strong>特别鸣谢原作者：水心記老师</strong></p>
-      <p>Miao 是在水心記老师创作的「<a href="https://github.com/water649/MioWatery" target="_blank" rel="noopener noreferrer">Mio水汪汪</a>」基础上进行功能拓展与体验优化的非官方二改版本。在保留原版特色的同时，增添了一些新的互动方式，希望让大家的小手机生活更加丰富。</p>
-      <h3>二改新增及优化功能</h3>
+      <p>水汪汪Miao版是在水心記老师创作的「Mio水汪汪」基础上进行功能拓展与体验优化的非官方二改版本，感谢老师慷慨分享原作。在保留原版特色的同时，Miao 增添了许多新的互动方式，希望让大家的小手机生活更加丰富。</p>
+      <p>原版项目：<span class="miao-credit-origin" style="overflow-wrap:anywhere;user-select:text">https://github.com/water649/MioWatery</span></p>
+      <h3>Miao 二改新增及优化功能</h3>
       <ul>
-        <li><strong>联机系统：</strong>好友码添加、真人单聊、群聊、表情包及消息提醒。</li>
-        <li><strong>群聊互动：</strong>AI 多角色群聊、真人群聊邀请角色、角色主动参与、匿名聊天及群聊记忆。</li>
-        <li><strong>大小号系统：</strong>用户与角色均可拥有独立小号，支持陌生好友消息提醒。</li>
-        <li><strong>生图与识图：</strong>线下剧情生图、图片识别及用户与角色锁脸参照。</li>
-        <li><strong>音乐功能：</strong>QQ 音乐接入、歌单管理及音乐互动优化。</li>
-        <li><strong>聊天体验：</strong>聊天记录搜索、已读未读、头像显示、气泡布局与消息提醒优化。</li>
+        <li><strong>拍立得与拍照：</strong>角色单人照、双人及多人合照，支持普通照片或拍立得；可留空画面要求、读取锁脸参考图、保存照片或发送到聊天。拍立得有相机入场、正面闪光、进度动画与从前置槽口缓缓出相纸的效果。</li>
+        <li><strong>胶片与相机外观：</strong>原图、富士、宝格丽、冷调、暖调、奶油闪光、日杂白透、CCD 冷闪、港风夜闪、宝丽来600、柯达金和银盐黑白共 12 种预设，保留人脸曝光；六款相机外观可自由切换。</li>
+        <li><strong>真人联机：</strong>独立联机服务、好友码、好友申请、真人单聊与群聊、群邀请、昵称和头像编辑、文字/图片/表情包、已读状态、好友消息通知，以及独立聊天美化和设置。</li>
+        <li><strong>AI 群聊：</strong>本地多角色群聊、@角色、角色之间互动、逐条消息发送；群员名称与头像布局、输入提示，以及仅部分角色随机匿名、用户独立匿名。</li>
+        <li><strong>群管理与记忆：</strong>管理员、定时禁言、经同意的群聊记忆带入单聊；被禁言角色可按设置私聊用户并携带允许的记忆。</li>
+        <li><strong>真人与 AI 混合群聊：</strong>经成员同意后邀请 AI 角色入群、参与讨论，使用获授权的在线玩家模型，独立群聊记忆授权。</li>
+        <li><strong>大小号剧情：</strong>用户与角色均可建立独立的虚构小号、昵称、头像与聊天记录，支持身份揭晓和陌生好友消息提醒。</li>
+        <li><strong>线上聊天：</strong>聊天搜索、已读未读、戳一戳、头像显示全部/首条/隐藏、气泡间距、昵称位置与居中时间戳；图片放大、保存以及生图失败重试。</li>
+        <li><strong>线下剧情与生图：</strong>主动生成图片、随机剧情插画、可编辑提示词、加载等待反馈；用户及角色锁脸图、经授权读取用户参考图、独立 Vision API 识图。</li>
+        <li><strong>QQ 音乐：</strong>独立扫码登录、多玩家独立凭证、兼容自定义音乐后端、歌单渐进加载与缓存、账号切换及退出、登录状态优化。</li>
+        <li><strong>音乐互动：</strong>音乐分享至聊天及朋友圈、用户与角色互相邀请一起听歌、真实歌曲检索，修复结束一起听等体验问题。</li>
+        <li><strong>全局字体：</strong>Global Font 设置，可导入字体文件或填写字体链接，并支持较大字体文件。</li>
+        <li><strong>交互及性能优化：</strong>联系人的群聊分类、联机/群聊管理入口、独立会话设置、消息气泡与表情包布局、联机头像加载与同步、系统保活、减少重复请求、并行准备 AI 请求及优化后端查询与相机的等待动画。</li>
       </ul>
+      <h3>原版更新适配与鸣谢</h3>
+      <p>音乐头像菜单与歌词身份、聊天截图、音频理解、角色资料及经授权的只读自定义 MCP 等功能，来自后续原版更新并由 Miao 选择性适配，不作为 Miao 独立原创功能。</p>
       <p>本版本仅供个人体验与非商业交流，尊重并遵循原作者的使用许可。</p>
-      <p>最后，再次感谢原作者水心記老师的创作与分享。正因为有了 Mio水汪汪，才有了二改 Miao 版的诞生。</p>
+      <p>最后，再次感谢原作者水心記老师的创作与分享。正因为有了 Mio水汪汪，才有了水汪汪Miao版的诞生。</p>
       <p style="text-align:center;margin-top:18px"><strong>愿每一份想念，都能在这个小小的世界里得到回应。</strong></p>
     </div>
     <form class="credit-footer" method="dialog"><button type="submit" value="acknowledged">我知道啦</button></form>
   </div>
 </dialog>
 <script id="miao-credits-script">
-(()=>{const key='miao-credits-acknowledged-v1',dialog=document.getElementById('miao-credits'),button=document.getElementById('miao-credits-open');let acknowledged=false;try{acknowledged=localStorage.getItem(key)==='1'}catch(_){}const show=()=>{if(!dialog.open){dialog.querySelector('.miao-credit-scroll').scrollTop=0;dialog.showModal()}};dialog.addEventListener('cancel',e=>e.preventDefault());dialog.addEventListener('close',()=>{if(dialog.returnValue==='acknowledged'){acknowledged=true;try{localStorage.setItem(key,'1')}catch(_){}}});button.addEventListener('click',show);const first=()=>{if(!acknowledged)show()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',first,{once:true});else first()})();
+(()=>{const key='miao-credits-acknowledged-v2',dialog=document.getElementById('miao-credits'),button=document.getElementById('miao-credits-open');let acknowledged=false;try{acknowledged=localStorage.getItem(key)==='1'}catch(_){}const show=()=>{if(!dialog.open){dialog.querySelector('.miao-credit-scroll').scrollTop=0;dialog.showModal()}};dialog.addEventListener('cancel',e=>e.preventDefault());dialog.addEventListener('close',()=>{if(dialog.returnValue==='acknowledged'){acknowledged=true;try{localStorage.setItem(key,'1')}catch(_){}}});button.addEventListener('click',show);const first=()=>{if(!acknowledged)show()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',first,{once:true});else first()})();
 </script>
 </body>
 </html>

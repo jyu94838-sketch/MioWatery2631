@@ -19,7 +19,7 @@ self.addEventListener('notificationclick', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) {}
-  e.waitUntil(self.registration.showNotification(d.title || 'Mio水汪汪', {
+  e.waitUntil(self.registration.showNotification(d.title || '水汪汪Miao版', {
     body: d.body || '', tag: d.tag || 'push', data: d.data || {}, icon: d.icon, renotify: true
   }));
 });
