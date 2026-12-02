@@ -31,7 +31,7 @@ async def guard(request,call_next):
     if request.method=='POST':
         try: n=int(request.headers.get('content-length','0'))
         except ValueError: n=0
-        if n<=0 or n>2*MAX_UPLOAD+1024*1024: return JSONResponse({'detail':'请求过大或格式无效'},status_code=413)
+        if n<=0 or n>MAX_UPLOAD+1024*1024: return JSONResponse({'detail':'请求过大或格式无效'},status_code=413)
     r=await call_next(request);r.headers['Cache-Control']='no-store';r.headers['X-Content-Type-Options']='nosniff';r.headers['Referrer-Policy']='no-referrer';r.headers['X-Frame-Options']='DENY';return r
 
 def digest(s): return hashlib.sha256(s.encode()).hexdigest()
@@ -57,22 +57,19 @@ def health():
 def get_state():
     with db() as c:return state(c)
 @app.post('/api/apply')
-async def apply(image:UploadFile=File(...),image2:UploadFile=File(...)):
+async def apply(image:UploadFile=File(...)):
     now=time.time()
     if now<OPEN:raise HTTPException(403,'报名尚未开始')
     if now>=CLOSE:raise HTTPException(403,'报名已结束')
-    images=[]
-    for file in (image,image2):
-        raw=await file.read(MAX_UPLOAD+1)
-        if not raw or len(raw)>MAX_UPLOAD:raise HTTPException(400,'请上传两张10MB以内图片')
-        mime='image/jpeg' if raw.startswith(b'\xff\xd8\xff') else 'image/png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'image/webp' if raw.startswith(b'RIFF') and raw[8:12]==b'WEBP' else ''
-        if not mime:raise HTTPException(400,'仅支持 JPG、PNG、WebP 图片')
-        images.append((raw,mime))
+    raw=await image.read(MAX_UPLOAD+1)
+    if not raw or len(raw)>MAX_UPLOAD:raise HTTPException(400,'请上传一张10MB以内图片')
+    mime='image/jpeg' if raw.startswith(b'\xff\xd8\xff') else 'image/png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'image/webp' if raw.startswith(b'RIFF') and raw[8:12]==b'WEBP' else ''
+    if not mime:raise HTTPException(400,'仅支持 JPG、PNG、WebP 图片')
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        if c.execute('SELECT coalesce(sum(length(image)+coalesce(length(image2),0)),0) FROM applications').fetchone()[0]+sum(len(raw) for raw,_ in images)>380*1024*1024:raise HTTPException(409,'报名材料存储已满，请联系管理员')
+        if c.execute('SELECT coalesce(sum(length(image)+coalesce(length(image2),0)),0) FROM applications').fetchone()[0]+len(raw)>380*1024*1024:raise HTTPException(409,'报名材料存储已满，请联系管理员')
         rate(c,'apply-global',90);token=secrets.token_hex(32);id=secrets.token_hex(16)
-        c.execute('INSERT INTO applications(id,token_hash,nickname,image,mime,image2,mime2,created) VALUES(?,?,?,?,?,?,?,?)',(id,digest(token),'',*images[0],*images[1],int(now*1000)))
+        c.execute('INSERT INTO applications(id,token_hash,nickname,image,mime,created) VALUES(?,?,?,?,?,?)',(id,digest(token),'',raw,mime,int(now*1000)))
         return {'token':token,'status':'pending','id':id}
 @app.get('/api/status')
 def lookup(req:Request):
