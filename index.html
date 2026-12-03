@@ -2491,7 +2491,7 @@ window.addEventListener('mio-desktop-error',function(e){if(done)return;var hint=
 
 
 
-<section class="view on" id="v-home">
+<section class="view on" id="v-home" style="visibility:hidden">
 <div id="home-pager"><div id="home-track"><div class="hp-slide">  <div class="wrap">
     <div class="clock"><b id="hm">--:--</b><span id="dt"></span></div>
     <div class="full" id="tw"></div>
@@ -3345,7 +3345,7 @@ const __STORE_DB='xiaoshouji-v62-store';
 let __bootReady=false,__bootRelease;const __bootPaint=new Promise(resolve=>{__bootRelease=resolve});
 const __bootHint=document.createElement('div');__bootHint.id='mio-boot-hint';__bootHint.setAttribute('role','status');__bootHint.style.cssText='position:fixed;bottom:calc(96px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:9999;background:rgba(0,0,0,.68);color:#fff;padding:9px 15px;border-radius:18px;font-size:12px;max-width:86vw;text-align:center;white-space:nowrap';__bootHint.textContent='正在恢复桌面…';document.body.appendChild(__bootHint);
 const __home=$('#v-home');__home.setAttribute('aria-busy','true');__home.style.pointerEvents='none';
-function __bootMessage(msg,retry=false){__bootHint.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.textContent=' 重试';b.style.cssText='background:none;border:0;color:#fff;text-decoration:underline';b.onclick=()=>location.reload();__bootHint.appendChild(b)}}
+function __bootMessage(msg,retry=false){if(retry){const splash=document.getElementById('xsj-splash');if(splash){splash.style.zIndex='9998';splash.style.pointerEvents='none'}}__bootHint.replaceChildren(document.createTextNode(msg));if(retry){const b=document.createElement('button');b.type='button';b.textContent=' 重试';b.style.cssText='background:none;border:0;color:#fff;text-decoration:underline';b.onclick=()=>location.reload();__bootHint.appendChild(b)}}
 // 先显示基础时钟和图标；小型桌面预览仅用于渲染，绝不作为真实存档或聊天数据。
 tick();$('#v-home').querySelectorAll('[data-ic]').forEach(el=>{if(I[el.dataset.ic])el.innerHTML=ic(el.dataset.ic)});
 try{const p=JSON.parse(localStorage.getItem('miao-desktop-preview-v1')||'null');if(p){if(p.wallpaper&&mioImageSafe(p.wallpaper))__home.style.backgroundImage='url("'+p.wallpaper.replace(/"/g,'%22')+'")';for(const el of __home.querySelectorAll('.app[data-go]')){const src=p.icons?.[el.dataset.go],i=el.querySelector(':scope > i');if(i&&mioImageSafe(src)){el.classList.add('custom-icon');i.style.setProperty('background-image','url("'+src.replace(/"/g,'%22')+'")','important');i.style.setProperty('background-size','cover','important');i.style.setProperty('color','transparent','important')}}}}catch(_){}
@@ -12306,7 +12306,7 @@ const __initOnlineWhenReady=()=>{try{initMioOnline()}catch(e){console.warn('联�
 $('#gc-send').onclick=()=>mioGroupSend();
 $('#gc-ta').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();mioGroupSend()}};
 {const b=document.createElement('button');b.type='button';b.textContent='群聊';b.onclick=mioGroupList;$('#pm').appendChild(b)}
-__bootReady=true;clearTimeout(__bootSlow);__home.removeAttribute('aria-busy');__home.style.removeProperty('pointer-events');__bootHint.remove();window.dispatchEvent(new Event('mio-desktop-ready'));requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(__bootRelease,400)));setTimeout(__bootRelease,1400);
+__bootReady=true;clearTimeout(__bootSlow);__home.removeAttribute('aria-busy');__home.style.removeProperty('pointer-events');__home.style.removeProperty('visibility');__bootHint.remove();window.dispatchEvent(new Event('mio-desktop-ready'));requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(__bootRelease,400)));setTimeout(__bootRelease,1400);
 })();
 </script>
 
