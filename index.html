@@ -4745,7 +4745,9 @@ function desktopApply(){
  try{window.hdFreeApply&&window.hdFreeApply()}catch(e){console.error(e)}
  mioHomeCssApply();
 }
-function applyDesktopOrder(){const d=S.desktop||{};const defs=[['first',$('.wrap')],['second',$('#home-page2 .home-app-grid')],['dock',$('#v-home .dock')],['p3',$('#home-page3 .page3-apps')],['p4',$('#home-page4 .p4-apps')]];const idOf=x=>x.dataset.homeItem||x.dataset.go||x.dataset.dwId||x.dataset.p3Decor||'';const keyOf=par=>{const f=defs.find(z=>z[1]===par);return f?f[0]:null};const inOrd=(k,id)=>!!(k&&d.order&&Array.isArray(d.order[k])&&d.order[k].includes(id));defs.forEach(([key,par])=>{if(!par)return;const order=d.order&&d.order[key];if(!Array.isArray(order))return;order.forEach(id=>{if(!id)return;let el=[...par.children].find(x=>idOf(x)===id);if(!el)el=desktopHomeItems().find(x=>idOf(x)===id&&isHomeIcon(x)&&x.parentElement!==par&&!inOrd(keyOf(x.parentElement),id));if(el)par.appendChild(el)})})}
+function applyDesktopOrder(){const d=S.desktop||{};const defs=[['first',$('.wrap')],['second',$('#home-page2 .home-app-grid')],['dock',$('#v-home .dock')],['p3',$('#home-page3 .page3-apps')],['p4',$('#home-page4 .p4-apps')]];const idOf=x=>x.dataset.homeItem||x.dataset.go||x.dataset.dwId||x.dataset.p3Decor||'';const keyOf=par=>{const f=defs.find(z=>z[1]===par);return f?f[0]:null};const inOrd=(k,id)=>!!(k&&d.order&&Array.isArray(d.order[k])&&d.order[k].includes(id));defs.forEach(([key,par])=>{if(!par)return;const order=d.order&&d.order[key];if(!Array.isArray(order))return;order.forEach(id=>{if(!id)return;let el=[...par.children].find(x=>idOf(x)===id);if(!el)el=desktopHomeItems().find(x=>idOf(x)===id&&isHomeIcon(x)&&x.parentElement!==par&&!inOrd(keyOf(x.parentElement),id));if(el)par.appendChild(el)})});
+ // 旧包可能只记录了自由布局，未记录跨屏顺序；使用坐标中的页面恢复图标归属。
+ for(const [page,key] of [[1,'first'],[2,'second'],[3,'p3'],[4,'p4']]){const par=defs.find(x=>x[0]===key)?.[1];if(!par)continue;for(const id of Object.keys(d.free?.[page]||{})){if(!id.startsWith('app:'))continue;const k=id.slice(4);if(defs.some(([name])=>inOrd(name,k)))continue;const el=desktopHomeItems().find(x=>isHomeIcon(x)&&idOf(x)===k);if(el&&el.parentElement!==par&&!el.closest('.dock'))par.appendChild(el)}}}
 function renderDesktopCustomizer(){const root=$('#desktop-customizer');if(!root)return;const d=S.desktop;root.innerHTML=`<p class="note">在这里美化桌面：换壁纸、替换软件图标、添加小组件。图片可从手机相册选，也可以粘贴图片直链。底部四个软件栏固定贴近屏幕底部，不会随桌面内容上移。长按软件或组件后直接拖动，松手即与目标交换；拖到空白处是移到这一屏。拖到屏幕左右边缘停留一下会翻页，软件可以跨屏、也可以和底部栏互换，小组件只能在同一屏内换位置。</p><div class="dc-preview" style="background-image:${d.wallpaper?`url('${String(d.wallpaper).replace(/'/g,'%27')}')`:'none'}"><b>桌面预览</b><div style="font-size:12px;margin-top:6px;opacity:.8">${d.wallpaper?'已设置壁纸':'当前为默认背景'}</div></div><button class="btn fill" id="dc-wallpaper">更换桌面壁纸</button><button class="btn" id="dc-wallpaper-clear">恢复默认壁纸</button><div class="cap" style="margin-top:18px">软件图标</div><p class="note">选择要更换的图标，支持图片链接、相册图片和 GIF 动图（GIF 不超过 3MB）。</p><div class="dc-grid">${[...new Map(dcIconEls().map(el=>[el.dataset.go,{id:el.dataset.go,name:(el.textContent||'').trim()}])).values()].map(x=>`<button class="btn" data-dc-icon="${x.id}">${esc(x.name||x.id)} · ${d.icons[x.id]?'更换图标（已自定义）':'更换图标'}</button>${d.icons[x.id]?`<button class="btn del" data-dc-icon-clear="${x.id}">${esc(x.name||x.id)} · 恢复默认</button>`:''}`).join('')}</div><div class="cap" style="margin-top:20px">主页小组件</div><div class="dc-grid"><button class="btn fill" id="dc-add-text">＋ 添加文字组件</button><button class="btn fill" id="dc-add-image">＋ 添加图片组件</button><button class="btn fill" id="dc-add-clock">＋ 添加时钟组件</button><button class="btn" id="dc-arrange">桌面摆放模式说明</button></div><div id="dc-widgets-list">${d.widgets.map(w=>`<div class="dc-widget-row"><span><b>${esc(w.title||({text:'文字组件',image:'图片组件',clock:'时钟组件'}[w.kind]||'组件'))}</b><small style="display:block;color:var(--sub)">${w.kind==='text'?esc((w.text||'').slice(0,45)):w.kind==='image'?'图片组件': w.kind==='css'?'CSS 组件':'日本日期与时间'}</small></span><button class="pill" data-dc-edit="${w.id}">编辑</button><button class="pill" data-dc-del="${w.id}">删除</button></div>`).join('')||'<p class="note">还没有自定义小组件。</p>'}</div><button class="btn del" id="dc-reset">重置所有桌面美化</button>`;
  $('#dc-wallpaper').onclick=async()=>{const src=await desktopImageSource('桌面壁纸');if(src===null)return;if(!src)return toast('没有选择图片');d.wallpaper=src;save();desktopApply();renderDesktopCustomizer();toast('壁纸已更新')};
  $('#dc-wallpaper-clear').onclick=()=>{d.wallpaper='';save();desktopApply();renderDesktopCustomizer();toast('已恢复默认壁纸')};
@@ -11091,7 +11093,7 @@ function dcwAugment(sW){
 }
 /* ===== 桌面美化包：导出 / 导入 ===== */
 function dctClean(o){
- const R={wallpaper:'',icons:{},widgets:[],order:{},wlib:[],hidden:[],free:{},css:typeof o?.css==='string'?o.css.slice(0,80000):''};
+ const R={wallpaper:'',icons:{},widgets:[],order:{},wlib:[],hidden:[],free:{},freeV:6,css:typeof o?.css==='string'?o.css.slice(0,80000):''};
  if(!o||typeof o!=='object')return R;
  const OK=k=>typeof k==='string'&&/^[\w:.\-]{1,80}$/.test(k)&&k!=='__proto__'&&k!=='constructor'&&k!=='prototype';
  const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
@@ -11115,9 +11117,8 @@ function dctClean(o){
   else if(w.kind==='clock'){wids.add(id);R.widgets.push({id,kind:'clock',title:str(w.title,60)||'时间',text:''})}});
  R.hidden=[...new Set((Array.isArray(o.hidden)?o.hidden:[]).filter(k=>DCW_BUILT.some(b=>b.k===k)))];
  if(o.order&&typeof o.order==='object')['first','second','dock','p3','p4'].forEach(k=>{if(Array.isArray(o.order[k]))R.order[k]=o.order[k].slice(0,100).map(v=>str(v,80))});
- const safe=(v,d)=>{if(typeof v==='number')return isFinite(v)?v:undefined;if(typeof v==='boolean')return v;if(typeof v==='string')return v.slice(0,60);
-  if(v&&typeof v==='object'&&!Array.isArray(v)&&d<4){const r={};Object.keys(v).slice(0,200).forEach(k=>{if(!OK(k))return;const s=safe(v[k],d+1);if(s!==undefined)r[k]=s});return r}return undefined};
- const fr=safe(o.free,0);if(fr&&typeof fr==='object')R.free=fr;
+ // v1 美化包曾漏掉 freeV，导入时应保留其坐标，而不是当作旧版布局清空。
+ for(const p of [1,2,3,4]){const page=o.free?.[p];if(!page||typeof page!=='object'||Array.isArray(page))continue;const m={};for(const [id,q] of Object.entries(page).slice(0,200)){if(id==='__g'||!OK(id)||!q||typeof q!=='object')continue;const {x,y,w}=q;if(typeof x==='number'&&typeof y==='number'&&typeof w==='number'&&Number.isFinite(x)&&Number.isFinite(y)&&Number.isFinite(w)&&x>=-2&&x<=3&&y>=-20000&&y<=20000&&w>0&&w<=3)m[id]={x,y,w}}if(Object.keys(m).length){m.__g=1;R.free[p]=m}}
  if(o.glass&&typeof o.glass==='object'){const g={on:{}},go=o.glass.on&&typeof o.glass.on==='object'?o.glass.on:{};
   glassList().forEach(a=>{if(typeof go[a[0]]==='boolean')g.on[a[0]]=go[a[0]]});
   if(o.glass.blur!=null)g.blur=num(o.glass.blur,0,40,16);if(o.glass.alpha!=null)g.alpha=num(o.glass.alpha,.05,.95,.45);
@@ -11196,9 +11197,7 @@ try{dcwApply()}catch(e){console.error(e)}
   st('top',p.y+'px');st('margin','0');st('max-width','none');st('transform','none');st('z-index','3');st('grid-column','auto');st('grid-row','auto');el.dataset.hf='1'};
  window.hdFreeClear=function(el){if(!el||!el.dataset||!el.dataset.hf)return;PR.forEach(k=>el.style.removeProperty(k));delete el.dataset.hf;const id=fid(el),d=dsk();PG.forEach(p=>{if(d.free[p]&&id)delete d.free[p][id]});save()};
  /* 一次性迁移：第四屏旧坐标按满宽存的，换算成统一网格的坐标，并让四屏重新对齐网格 */
- function mig(){const d=dsk();if(d.freeV===6)return;d.free={};d.freeV=6;save();return;const c4=pageEl(4),cw4=(c4&&c4.clientWidth)||window.innerWidth||393;
-  if(d.free[4]&&cw4>80){const m=d.free[4];Object.keys(m).forEach(k=>{const q=m[k];if(q&&typeof q==='object'){q.x=+((q.x*cw4-18)/(cw4-36)).toFixed(4);q.w=+(q.w*cw4/(cw4-36)).toFixed(4)}})}
-  PG.forEach(p=>{if(d.free[p])d.free[p].__g=0});d.freeV=3;save()}
+ function mig(){const d=dsk();if(d.freeV===6)return;/* 缺少版本号的旧美化包仍可能保存了当前格式的坐标。 */d.freeV=6;save()}
  const geo=p=>{const c=pageEl(p),cr=c.getBoundingClientRect(),ins=INS(p),cw=Math.max(1,(c.clientWidth||cr.width||1)-ins*2),colW=cw/4,rowH=Math.round(Math.max(colW,90)),pg=document.getElementById('home-pager'),H=(pg&&pg.clientHeight)||c.clientHeight||600;
   let minRow=0;if(p<3){const ck=c.querySelector('.clock');if(ck){const r=ck.getBoundingClientRect();if(r.height){const yb=Math.max(0,Math.round(r.bottom-cr.top+c.scrollTop));minRow=Math.ceil((yb-4)/rowH)}}}
   return{c,cr,cw,ins,colW,rowH,H,minRow}};
@@ -11255,14 +11254,14 @@ try{dcwApply()}catch(e){console.error(e)}
 
  window.hdFreeApply=function(){
   mig();
+  applyDesktopOrder();
   PG.forEach(p=>{const c=pageEl(p),d=dsk(),m=d.free[p];if(!c)return;
    if(!m||!Object.keys(m).filter(k=>k!=='__g').length){c.classList.remove('hf-page');return}
    c.classList.add('hf-page');const its=items(p),cw=Math.max(1,(c.clientWidth||1)-INS(p)*2);let bottom=0,dirty=0;
    its.forEach(el=>{const q=m[fid(el)];if(q&&typeof q==='object'){setPos(el,q);bottom=Math.max(bottom,q.y+el.offsetHeight)}});
-   its.forEach(el=>{const id=fid(el);if(!id||m[id])return;const ic=el.classList.contains('home-app'),w=ic?IW:Math.min(1,Math.max(.3,(el.offsetWidth||cw*.9)/cw)),h=el.offsetHeight||60,q={x:ic?.025:Math.max(0,(1-w)/2),y:bottom+12,w};m[id]=q;bottom=q.y+h;setPos(el,q);dirty=1});
-   if(dirty)m.__g=0;
-   if(!m.__g&&c.clientWidth>40){try{snapPage(p)}catch(e){console.error(e)}}
-   else if(dirty)save()})};
+   if(c.clientWidth>40)its.forEach(el=>{const id=fid(el);if(!id||m[id])return;const ic=el.classList.contains('home-app'),w=ic?IW:Math.min(1,Math.max(.3,(el.offsetWidth||cw*.9)/cw)),h=el.offsetHeight||60,q={x:ic?.025:Math.max(0,(1-w)/2),y:bottom+12,w};m[id]=q;bottom=q.y+h;setPos(el,q);dirty=1});
+   // 不在首次渲染或导入时重新吸附整个页面；已保存的宽度与位置应精确还原。
+   if(dirty)save()})};
  const iconBox=p=>document.querySelector(p===1?'#v-home .wrap':p===2?'#desktop-widgets':p===3?'#home-page3 .page3-apps':'#home-page4 .p4-apps');
  window.hdFreeDrop=function(el,r0,dx,dy,over){
   const p=homePage+1;if(!PG.includes(p)||!r0)return false;if(el.closest('.dock'))return false;
