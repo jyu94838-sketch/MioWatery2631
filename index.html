@@ -3570,7 +3570,7 @@ async function mioOfImage(auto=false,target=null){
  const msg=target?.msg||d.msgs[d.msgs.length-1],at=d.msgs.indexOf(msg),oldArt=target?.art,oldSrc=oldArt?.src;
  if(at<0||(target&&!msg.art?.includes(oldArt)))return toast('图片或剧情已不存在');
  const scene=d.msgs.slice(Math.max(0,at-7),at+1).map(m=>ofZh(m.content)).join('\n').slice(-4800);
- const text=String(target?(target.manualPrompt??oldArt.prompt??''):d.imagePrompt||'');
+ const text=String(target?(target.manualPrompt??oldArt.prompt??''):'');
  if(text===null||OF.busy||mioOfImageJobs.has(d)||ofD()!==d||!d.msgs.includes(msg))return;
  const owner=S.activeUserProfile,user=S.userProfiles.find(x=>x.id===owner),userFace=user&&mioImageSafe(user.faceLock)?user.faceLock:'',roleFace=mioImageSafe(p.faceLock)?p.faceLock:'';
  if(userFace&&!auto&&d.imageUserFace===undefined){d.imageUserFace=confirm('线下生图（含自动生图）使用你的锁脸参照图？开启后将参照图发送给你配置的生图服务，可在线下设置关闭。');save()}
@@ -3584,7 +3584,7 @@ async function mioOfImage(auto=false,target=null){
   if(target&&target.manualPrompt!==undefined){if(!prompt)throw Error('请输入新的生图提示词')}
   else if(cfg.key)prompt=await ask([{role:'system',content:'你是插画提示词助手。根据角色外貌和剧情生成一幅安全的非露骨画面。只输出'+(nv?'英文 Danbooru 逗号标签':'简洁的英文画面描述')+'，不要解释或添加人物原本没有的特征。'+(target?'本次为重生原图：保留原剧情、角色身份和关键动作，重新编写不同的画面提示词，调整构图、机位或光线，避免照抄旧提示词。':'')+(useUserFace?'根据剧情决定是否描绘用户；若用户出现，明确区分用户和角色的外貌，不要混淆两人的身份。':'')},{role:'user',content:'角色：'+p.name+'\n'+String(p.prompt||'').slice(0,3500)+(useUserFace?'\n用户：'+String(user.name||S.me.name)+'\n'+String(user.bio||'').slice(0,1800):'')+'\n剧情：'+scene+'\n'+(target?'原图提示词（请重写）：':'画面要求：')+prompt}],null,undefined,cfg);
   else if(target)throw Error('自动改写提示词需要聊天 API，也可选择编辑提示词后重生');
-  else if(!prompt)throw new Error('请填写聊天 API 或输入画面描述');
+  else if(!prompt)prompt=[p.name,String(p.prompt||'').slice(0,3500),scene].filter(Boolean).join('\n');
   if(S.activeUserProfile!==owner||ofD()!==d)return toast('用户或剧情已切换，本次生图取消');
   if(useUserFace&&!d.imageUserFace)return toast('用户锁脸已关闭，本次生图取消');
   if(useUserFace&&user.faceLock!==userFace)return toast('用户锁脸参照已变更，请重新生图');
@@ -3734,14 +3734,14 @@ function ofSettings(){
     <div class="of-gh">每次回复字数（仅线下，番外不限制）</div><div class="of-g"><div class="of-r"><span>最少字数（0 = 不限）</span><input class="of-num" id="of-lmin" type="number" min="0" max="20000" value="${d.lenMin===undefined?150:d.lenMin}"></div><div class="of-r"><span>最多字数（0 = 不限）</span><input class="of-num" id="of-lmax" type="number" min="0" max="20000" value="${d.lenMax===undefined?400:d.lenMax}"></div></div>
     <div class="of-gh">记忆</div><div class="of-g"><label class="of-r"><span>自动总结记忆</span>${sw('of-sa',d.auto!==false)}</label><div class="of-r"><span>总结间隔（线下消息条数）</span><input class="of-num" id="of-ev" type="number" min="10" max="500" value="${d.every||30}"></div><div class="of-r of-tap" id="of-sumnow"><span>立即总结记忆</span><span class="v" id="of-sumv"></span></div><div class="of-r of-tap" id="of-memv"><span>查看 / 编辑记忆</span><span class="v" id="of-memc"></span></div></div>
     <div class="of-gh">世界书</div><div class="of-g"><div class="of-r of-tap" id="of-wbo"><span>生效的世界书</span><span class="v" id="of-wbv">${wbTxt()}</span></div></div>
-    <div class="of-gh">剧情图片</div><div class="of-g"><label class="of-r"><span>自动随机生图</span>${sw('of-auto-image',!!d.autoImage)}</label><div class="of-r of-tap" id="of-image"><span>现在生一张</span><span class="v">›</span></div><div class="of-r of-tap" id="of-image-prompt"><span>生图提示词</span><span class="v">${d.imagePrompt?'已设置':'自动'} ›</span></div></div><p class="of-hint">留空自动按当前剧情生成；也可提前设置画面要求。</p>
+    <div class="of-gh">剧情图片</div><div class="of-g"><label class="of-r"><span>自动随机生图</span>${sw('of-auto-image',!!d.autoImage)}</label><div class="of-r of-tap" id="of-image"><span>现在生一张</span><span class="v">›</span></div></div><p class="of-hint">根据当前剧情自动生成，统一使用生图 API 中的正向、反向及补充提示词。</p>
     ${fr?`<div class="of-gh">翻译</div><div class="of-g"><label class="of-r"><span>显示中文翻译</span>${sw('of-st',d.showTr!==false)}</label></div>`:''}
     <div class="of-gh">线下专属 CSS（与线上美化互不影响）</div><div class="of-g" style="padding:12px"><div class="of-chips" id="of-chips"></div><textarea class="of-css" id="of-css" spellcheck="false" placeholder="例如：.of-b{font-size:16px}">${esc((S.off&&S.off.css)||'')}</textarea><p class="of-hint">可用类名：.of-list .of-m .of-m.me .of-m.ta .of-n .of-na .of-b .of-q（对白下划线） .of-zh .of-or .of-bar .of-in .of-top .of-seg .of-pill .of-card</p><div class="of-ops"><button class="of-mini" id="of-cssa" type="button">保存并应用</button><button class="of-mini" id="of-cssn" type="button">另存为预设</button><button class="of-mini" id="of-cssd" type="button">删除预设</button><button class="of-mini" id="of-cssc" type="button">清空</button><button class="of-mini" id="of-cssi" type="button">导入</button><button class="of-mini" id="of-csse" type="button">导出</button></div></div></div>`;
   ov.querySelector('#of-ovx').onclick=()=>{ov.remove();ofRender()};
   ov.querySelector('#of-auto-image').onchange=e=>{d.autoImage=e.target.checked;save()};
   {const row=document.createElement('label');row.className='of-r';row.innerHTML='<span>使用我的锁脸图</span>'+sw('of-user-face',d.imageUserFace===true);ov.querySelector('#of-auto-image').closest('.of-r').after(row);row.querySelector('input').onchange=e=>{if(e.target.checked&&!confirm('开启后，手动和自动线下生图会将当前用户的锁脸参照图发送至你配置的生图服务。确定开启？')){e.target.checked=false;return}d.imageUserFace=e.target.checked;save()};}
   ov.querySelector('#of-image').onclick=()=>{if(mioOfImageJobs.has(d))return toast('正在生图');ov.remove();mioOfImage(false)};
-  ov.querySelector('#of-image-prompt').onclick=()=>modal(d.imagePrompt||'',v=>{d.imagePrompt=v.trim();save();ov.querySelector('#of-image-prompt .v').textContent=d.imagePrompt?'已设置 ›':'自动 ›'});
+
   ov.querySelectorAll('#of-pov [data-k]').forEach(b=>b.onclick=()=>{d.pov=b.dataset.k;save();ov.querySelectorAll('#of-pov [data-k]').forEach(x=>x.classList.toggle('on',x===b));toast('下一次生成起生效')});
   {const lm=ov.querySelector('#of-lmin'),lx=ov.querySelector('#of-lmax'),fix=()=>{let a=Math.max(0,Math.min(20000,+lm.value||0)),b=Math.max(0,Math.min(20000,+lx.value||0));if(a&&b&&a>b)b=a;d.lenMin=a;d.lenMax=b;lm.value=a;lx.value=b;save()};lm.onchange=fix;lx.onchange=fix}
   ov.querySelector('#of-sa').onchange=e=>{d.auto=e.target.checked;save()};
