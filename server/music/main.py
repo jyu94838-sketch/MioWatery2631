@@ -8,7 +8,7 @@
   ALLOWED_ORIGINS  允许的网页来源，逗号分隔，例如 https://你的名字.github.io。不设置则允许所有来源
   DATA_DIR         登录凭证目录，默认 private-data（里面是登录状态，不要公开）
   PUBLIC_ENROLLMENT  设为 1 才允许玩家自动获得独立访问密钥；默认关闭
-  PUBLIC_MAX_USERS   自动注册的最大账号数，默认 35（不包括 ACCESS_KEY 管理员）
+  PUBLIC_MAX_USERS   自动注册总名额，默认 35；0 表示不设固定人数上限
 
 启动：
   ACCESS_KEY=你的密钥 uvicorn main:app --host 127.0.0.1 --port 8788
@@ -20,6 +20,7 @@ import hmac
 import json
 import os
 import secrets
+import shutil
 import sqlite3
 import time
 from contextlib import asynccontextmanager
@@ -41,8 +42,10 @@ DATA = Path(os.environ.get("DATA_DIR", "private-data"))
 DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
 ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 PUBLIC_ENROLLMENT = os.environ.get("PUBLIC_ENROLLMENT", "0") == "1"
-PUBLIC_MAX_USERS = max(1, min(200, int(os.environ.get("PUBLIC_MAX_USERS", "35"))))
+PUBLIC_MAX_USERS = max(0, int(os.environ.get("PUBLIC_MAX_USERS", "35")))
 PUBLIC_PENDING_TTL = 24 * 3600
+PUBLIC_PENDING_MAX = 100  # Bound unfinished anonymous enrollments, not registered players.
+MIN_FREE_BYTES = 10 * 1024 * 1024
 
 KEYS = []
 for _k in os.environ.get("ACCESS_KEY", "").split(","):
@@ -160,7 +163,7 @@ async def ensure_fresh(u):
         if not u.client or u.reauth_required or time.time()-u.last_check<1800:return
         cli=u.client
         try:
-            expired=await cli.login.check_expired()
+            expired=await asyncio.wait_for(cli.login.check_expired(),timeout=8)
         except Exception as e:
             u.last_check=time.time()-1740
             print("credential check failed:",type(e).__name__)
@@ -169,11 +172,14 @@ async def ensure_fresh(u):
         u.last_check=time.time()
         if not expired:return
         try:
-            fresh=await cli.login.refresh_credential()
+            fresh=await asyncio.wait_for(cli.login.refresh_credential(),timeout=12)
             if u.client is not cli:return
             save_cred(u,fresh)
             await open_client(u,fresh)
             u.last_check=time.time()
+        except (TimeoutError, httpx.TransportError) as e:
+            u.last_check=time.time()-1740
+            print("credential refresh temporarily unavailable:",type(e).__name__)
         except Exception as e:
             if u.client is cli or u.client is None:u.reauth_required=True
             print("credential refresh failed:",type(e).__name__)
@@ -279,8 +285,14 @@ async def enroll(request: Request):
             db.execute("BEGIN IMMEDIATE")
             expired = prune_pending_public(now, db)
             count = db.execute("SELECT COUNT(*) FROM public_users").fetchone()[0]
-            if count >= PUBLIC_MAX_USERS:
+            if PUBLIC_MAX_USERS and count >= PUBLIC_MAX_USERS:
                 raise HTTPException(429, "音乐连接名额已满，请联系站长")
+            expired_hashes={u.kh for u in expired}
+            pending=sum(1 for u in USERS if u.public_created and u.kh not in expired_hashes and not u.cred_file.exists())
+            if pending >= PUBLIC_PENDING_MAX:
+                raise HTTPException(429, "等待扫码人数较多，请稍后重试")
+            if shutil.disk_usage(DATA).free < MIN_FREE_BYTES:
+                raise HTTPException(503, "音乐服务存储空间不足，请联系站长")
             db.execute("INSERT INTO public_users (kh, created) VALUES (?, ?)", (kh, now))
         for u in expired:
             USERS.remove(u)
