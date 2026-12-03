@@ -11118,7 +11118,7 @@ function dctClean(o){
  R.hidden=[...new Set((Array.isArray(o.hidden)?o.hidden:[]).filter(k=>DCW_BUILT.some(b=>b.k===k)))];
  if(o.order&&typeof o.order==='object')['first','second','dock','p3','p4'].forEach(k=>{if(Array.isArray(o.order[k]))R.order[k]=o.order[k].slice(0,100).map(v=>str(v,80))});
  // v1 美化包曾漏掉 freeV，导入时应保留其坐标，而不是当作旧版布局清空。
- for(const p of [1,2,3,4]){const page=o.free?.[p];if(!page||typeof page!=='object'||Array.isArray(page))continue;const m={};for(const [id,q] of Object.entries(page).slice(0,200)){if(id==='__g'||!OK(id)||!q||typeof q!=='object')continue;const {x,y,w}=q;if(typeof x==='number'&&typeof y==='number'&&typeof w==='number'&&Number.isFinite(x)&&Number.isFinite(y)&&Number.isFinite(w)&&x>=-2&&x<=3&&y>=-20000&&y<=20000&&w>0&&w<=3)m[id]={x,y,w}}if(Object.keys(m).length){m.__g=1;R.free[p]=m}}
+ for(const p of [1,2,3,4]){const page=o.free?.[p];if(!page||typeof page!=='object'||Array.isArray(page))continue;const m={};for(const [id,q] of Object.entries(page).slice(0,200)){if(id==='__g'||!OK(id)||!q||typeof q!=='object')continue;const {x,y,w}=q;if(typeof x==='number'&&typeof y==='number'&&typeof w==='number'&&Number.isFinite(x)&&Number.isFinite(y)&&Number.isFinite(w)&&x>=-2&&x<=3&&y>=-20000&&y<=20000&&w>0&&w<=3)m[id]={x,y,w}}if(Object.keys(m).length){m.__g=1;if(Number.isFinite(page.__rowH)&&page.__rowH>=72&&page.__rowH<=180)m.__rowH=page.__rowH;R.free[p]=m}}
  if(o.glass&&typeof o.glass==='object'){const g={on:{}},go=o.glass.on&&typeof o.glass.on==='object'?o.glass.on:{};
   glassList().forEach(a=>{if(typeof go[a[0]]==='boolean')g.on[a[0]]=go[a[0]]});
   if(o.glass.blur!=null)g.blur=num(o.glass.blur,0,40,16);if(o.glass.alpha!=null)g.alpha=num(o.glass.alpha,.05,.95,.45);
@@ -11183,6 +11183,15 @@ function dctPackUI(){
 })();
 try{dcwApply()}catch(e){console.error(e)}
 
+/* 桌面坐标跨设备：以原始行高为基准换算纵向位置，不改变图标列或组件宽度。 */
+function mioDesktopReflowRows(m,rowH){
+ if(!m||!Number.isFinite(rowH)||rowH<72)return false;
+ let old=m.__rowH;
+ if(!Number.isFinite(old)||old<72||old>180){const ys=[...new Set(Object.entries(m).filter(([k,q])=>k.startsWith('app:')&&Number.isFinite(q?.y)).map(([,q])=>Math.round(q.y)))].sort((a,b)=>a-b),gaps=ys.slice(1).map((y,i)=>y-ys[i]).filter(v=>v>=72&&v<=140);old=gaps.length?Math.min(...gaps):rowH}
+ if(old===rowH&&m.__rowH===rowH)return false;
+ if(old!==rowH)for(const q of Object.values(m))if(q&&typeof q==='object'&&Number.isFinite(q.y))q.y=q.y*rowH/old;
+ m.__rowH=rowH;return true;
+}
 /* 四屏统一网格自由摆放：四屏共用同一套列宽/行高/起点；软件和组件都能放到任意一屏的任意格（含最后一行） */
 (function(){
  const PG=[1,2,3,4],IW=.2,pageEl=p=>p===1?document.querySelector('#v-home .wrap'):document.getElementById('home-page'+p);
@@ -11202,6 +11211,7 @@ try{dcwApply()}catch(e){console.error(e)}
   let minRow=0;if(p<3){const ck=c.querySelector('.clock');if(ck){const r=ck.getBoundingClientRect();if(r.height){const yb=Math.max(0,Math.round(r.bottom-cr.top+c.scrollTop));minRow=Math.ceil((yb-4)/rowH)}}}
   return{c,cr,cw,ins,colW,rowH,H,minRow}};
  function freeze(p){const c=pageEl(p);if(!c)return;const m=F(p),G=geo(p);
+  mioDesktopReflowRows(m,G.rowH);
   items(p).forEach(el=>{const id=fid(el);if(!id||m[id])return;const r=el.getBoundingClientRect();if(!r.width)return;m[id]={x:(r.left-G.cr.left+c.scrollLeft-G.ins)/G.cw,y:r.top-G.cr.top+c.scrollTop,w:r.width/G.cw}});
   c.classList.add('hf-page');hdFreeApply()}
  function gridFit(p,el,rawX,rawY,obs,m,G,sw){
@@ -11256,8 +11266,9 @@ try{dcwApply()}catch(e){console.error(e)}
   mig();
   applyDesktopOrder();
   PG.forEach(p=>{const c=pageEl(p),d=dsk(),m=d.free[p];if(!c)return;
-   if(!m||!Object.keys(m).filter(k=>k!=='__g').length){c.classList.remove('hf-page');return}
-   c.classList.add('hf-page');const its=items(p),cw=Math.max(1,(c.clientWidth||1)-INS(p)*2);let bottom=0,dirty=0;
+   const width=c.clientWidth;if(width<=40)return;const rowH=Math.round(Math.max(width/4,90));c.style.setProperty('--hr',rowH+'px','important');
+   if(!m||!Object.keys(m).some(k=>!k.startsWith('__'))){c.classList.remove('hf-page');return}
+   c.classList.add('hf-page');const its=items(p),cw=Math.max(1,width-INS(p)*2);let bottom=0,dirty=mioDesktopReflowRows(m,rowH)?1:0;
    its.forEach(el=>{const q=m[fid(el)];if(q&&typeof q==='object'){setPos(el,q);bottom=Math.max(bottom,q.y+el.offsetHeight)}});
    if(c.clientWidth>40)its.forEach(el=>{const id=fid(el);if(!id||m[id])return;const ic=el.classList.contains('home-app'),w=ic?IW:Math.min(1,Math.max(.3,(el.offsetWidth||cw*.9)/cw)),h=el.offsetHeight||60,q={x:ic?.025:Math.max(0,(1-w)/2),y:bottom+12,w};m[id]=q;bottom=q.y+h;setPos(el,q);dirty=1});
    // 不在首次渲染或导入时重新吸附整个页面；已保存的宽度与位置应精确还原。
@@ -11286,6 +11297,7 @@ try{dcwApply()}catch(e){console.error(e)}
  css.textContent='.hf-page{position:relative!important}.hf-page .page2-layout,.hf-page .page2-left,.hf-page .page3-apps,.hf-page .page3-layout,.hf-page .page3-right,.hf-page .p4-apps,.hf-page .dcw-zone{position:static!important}#v-home .wrap>.home-app{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;background:transparent;border:0;padding:0 2px;text-align:center;min-width:0;color:var(--ink)}#v-home .wrap>.home-app i{width:58px;height:58px;flex:none;display:grid;place-items:center;margin:0}#v-home .wrap>.home-app span{font-size:11px;line-height:1.35;overflow-wrap:anywhere}';
  document.head.appendChild(css);
  try{hdFreeApply()}catch(e){console.error(e)}
+ let resizeFrame=0;addEventListener('resize',()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(document.getElementById('v-home')?.classList.contains('on'))hdFreeApply()})});
 })();
 
 /* recent-search widget */
@@ -14473,6 +14485,11 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 #v-home #home-page3 #p3-calendar{grid-column:1/-1!important;grid-row:1/span 4!important;--rs:4;width:auto!important;
   display:flex!important;flex-direction:column;padding:18px 20px 12px!important}
 #v-home #home-page3 .pm-recent{flex:1;min-height:0;overflow:hidden}
+#v-home #home-page3 #p3-calendar .pm-now{min-width:0;gap:clamp(8px,4%,16px)}
+#v-home #home-page3 #p3-calendar .pm-cover{width:clamp(52px,32%,104px);height:auto;aspect-ratio:1;flex:none}
+#v-home #home-page3 #p3-calendar .pm-info{min-width:0;flex:1 1 0;padding-right:27px;overflow:hidden}
+#v-home #home-page3 #p3-calendar .pm-info small,#v-home #home-page3 #p3-calendar .pm-info b,#v-home #home-page3 #p3-calendar .pm-info span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#v-home #home-page3 #p3-calendar .pm-play{white-space:nowrap;max-width:100%;flex-shrink:0;padding-inline:10px}
 #v-home #home-page3 .page3-apps>.home-app{grid-row:5}
 #v-home #home-page3 .page3-apps>.home-app[data-go=offline]{grid-column:3;grid-row:5}
 #v-home #home-page3 .page3-apps>.home-app[data-go=msgs]{grid-column:4;grid-row:5}
