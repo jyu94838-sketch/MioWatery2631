@@ -3099,7 +3099,7 @@ setTimeout(function(){finish(false)},7600);
   <div id="msgs"></div>
   <div id="qbar"></div>
   <div id="inp">
-    <div id="pm"><button id="redo">重回</button><button id="clear">清空对话</button><button id="pm-image" type="button">发送图片</button><button id="pm-clip" type="button">发送音视频</button><input id="chat-clip-file" type="file" accept="audio/*,video/*" hidden><button id="pm-transfer" type="button">转账</button><button id="pm-kin" type="button">赠送亲属卡</button><button id="pm-voice" type="button">发送语音（模拟）</button><button id="pm-call" type="button">语音通话</button><button id="pm-calltog" type="button">对方来电：开</button><button id="pm-narr" type="button" style="display:none">发送旁白</button><input id="chat-image-file" type="file" accept="image/*" hidden></div>
+    <div id="pm"><button id="redo">重回</button><button id="clear">清空对话</button><button id="pm-image" type="button">发送图片</button><button id="pm-clip" type="button">发送音视频</button><input id="chat-clip-file" type="file" accept="audio/*,video/*" hidden><button id="pm-transfer" type="button">转账</button><button id="pm-kin" type="button">赠送亲属卡</button><button id="pm-voice" type="button">发送语音（模拟）</button><button id="pm-call" type="button">语音通话</button><button id="pm-calltog" type="button">对方来电：开</button><button id="pm-offline" type="button">线下模式</button><button id="pm-narr" type="button" style="display:none">发送旁白</button><input id="chat-image-file" type="file" accept="image/*" hidden></div>
     <div id="sp"></div>
     <button id="plus" data-ic="pl" aria-label="菜单"></button>
     <div class="ib"><textarea id="ta" rows="1" placeholder="输入一条信息"></textarea><button id="smile" type="button" aria-label="表情包"></button><button id="send" type="button" aria-label="发送 / AI 回复"></button></div>
@@ -6809,6 +6809,7 @@ $('#pm-voice').onclick=()=>{$('#pm').classList.remove('on');iosSheet({title:'发
 const voiceByText=async()=>{ $('#pm').classList.remove('on');const text=await askText('发送模拟语音','输入你想说的话；会合成语音并作为语音消息发送');if(text===null||!text.trim())return;try{const audio=await makeVoice(text.trim());S.chats[cur].push({role:'user',content:text.trim(),audio,t:Date.now()});save();draw();toast('语音消息已发送')}catch(e){toast('语音生成失败：'+e.message)}};
 
 $('#pm-narr').onclick=async()=>{$('#pm').classList.remove('on');const text=await askText('发送旁白','写下你的动作、神态、心理或环境，会以旁白形式显示在聊天里');if(text===null||!text.trim())return;S.chats[cur].push({role:'user',content:text.trim(),narr:1,t:Date.now()});save();draw()};
+$('#pm-offline').onclick=()=>{const p=P(cur);if(!p||p.boundUser!==S.activeUserProfile||mioBlocked(p))return toast('当前角色不可用');const o=ofS();if((OF.busy||OF.mem)&&o.char!==p.id)return toast('请等当前线下生成完成');$('#pm').classList.remove('on');o.char=p.id;o.tab='main';save();go('offline')};
 $('#clear').onclick=()=>{if(confirm('清空这段对话？')){S.chats[cur]=[];save();draw()}};
 $('#redo').onclick=()=>{
   if(busy)return;if(mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));if(!S.cfg.key)return toast('请先在设置里填写 API Key');const h=S.chats[cur];
