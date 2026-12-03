@@ -7530,7 +7530,7 @@ function ipodOpen(idx,groupContext=null){
  const messages=()=>groupContext?groupContext.messages:(S.chats[cur]||[]),persona=()=>groupContext?groupContext.persona:(P(cur)||{});
  ipodClose();
  const el=document.createElement('div');el.id='ipod';
- IPD={el,idx,playing:true,el_s:0,total:200,timer:0};
+ IPD={el,idx,playing:true,el_s:0,total:200,timer:0,groupContext};
  el.innerHTML=`<div class="ip-dev"><div class="ip-scr"><div class="ip-hd"><b>Now Playing</b><span class="ip-st"><span class="ip-pp"></span><i class="ip-bat"></i></span></div><div class="ip-bd"><div class="ip-main"><div class="ip-art"><div class="ip-ai"></div></div><div class="ip-txt"><div class="ip-ti"></div><div class="ip-ar"></div><div class="ip-ly"></div></div></div><div class="ip-tag"></div><div class="ip-pr"><span class="ip-t1"></span><div class="ip-bar"><u></u><i></i></div><span class="ip-t2"></span></div></div><div class="ip-pop"><div class="ip-ph"></div><div class="ip-pw"><div class="ip-pb"></div><div class="ip-tr"></div></div></div></div>
  <div class="ip-wheel"><button type="button" class="ip-lb ip-menu" data-ip="menu">MENU</button><button type="button" class="ip-lb ip-prev" data-ip="prev"><svg viewBox="0 0 24 24"><path d="M4 5h2.4v14H4zM21 5v14L8.5 12z" fill="currentColor"/></svg></button><button type="button" class="ip-lb ip-next" data-ip="next"><svg viewBox="0 0 24 24"><path d="M17.6 5H20v14h-2.4zM3 5v14l12.5-7z" fill="currentColor"/></svg></button><button type="button" class="ip-lb ip-play" data-ip="play"><svg viewBox="0 0 28 24"><path d="M2 4v16l11-8zM16 4h3.4v16H16zM22 4h3.4v16H22z" fill="currentColor"/></svg></button><button type="button" class="ip-ok" data-ip="ok" aria-label="查看内心想法"></button></div></div>`;
  document.body.appendChild(el);
@@ -7546,8 +7546,8 @@ function ipodOpen(idx,groupContext=null){
   q('.ip-ar').textContent=sg?(sg.artist||'未知歌手'):nm;
   q('.ip-ly').textContent=sg?(sg.lyric||''):'';
   q('.ip-tag').textContent=sg?(sg.tag||''):'';q('.ip-tag').style.display=sg&&sg.tag?'':'none';
-  q('.ip-ph').textContent='2am thoughts';{const th=m.thought||'这条消息没有保存内心想法。',can=!!(m.thoughtTr||(m.thought&&feedForeign(m.thought)));q('.ip-pb').innerHTML=esc(th)+(can?'<div class="ip-hint">点一下文字，查看中文翻译</div>':'');q('.ip-tr').classList.remove('on');q('.ip-tr').textContent=''}
-  q('.ip-pop').classList.remove('on');
+  q('.ip-ph').textContent='2am thoughts';{const th=m.thought||(groupContext?.pending?'正在补生成这条旧消息的心声…':groupContext?.error||'这条消息没有保存内心想法。'),can=!!(m.thoughtTr||(m.thought&&feedForeign(m.thought)));q('.ip-pb').innerHTML=esc(th)+(can?'<div class="ip-hint">点一下文字，查看中文翻译</div>':'');q('.ip-tr').classList.remove('on');q('.ip-tr').textContent=''}
+  q('.ip-pop').classList.toggle('on',!!groupContext);
   const k=(m.t||0)+'|'+IPD.idx+'|'+(sg?sg.title:'');IPD.total=170+seed(k)%140;IPD.el_s=Math.floor(IPD.total*(0.12+(seed(k+'x')%45)/100));
   pp();tick()};
  const showTr=async m=>{const t=q('.ip-tr');if(m.thoughtTr){t.textContent=m.thoughtTr;t.classList.add('on');return}
@@ -7575,7 +7575,7 @@ function ipodOpen(idx,groupContext=null){
    if(m.thoughtTr||(m.thought&&feedForeign(m.thought))){showTr(m)}else q('.ip-pop').classList.remove('on');return}
   if(e.target.closest('.ip-pop')){q('.ip-pop').classList.remove('on');return}
   if(!e.target.closest('.ip-dev'))ipodClose()};
- load()}
+ IPD.refresh=load;load();return IPD}
 const CTC={q:'',open:null};
 const ctcCol=new Intl.Collator('zh-CN');
 const CTC_B='阿八嚓咑妸发旮哈讥咔垃妈拿哦啪七呥仨他屲夕丫帀'.split(''),CTC_L='ABCDEFGHJKLMNOPQRSTWXYZ'.split('');
@@ -12154,12 +12154,12 @@ function mioGroupSearch(g){
 const mioThoughtPending=new WeakSet();
 async function mioGroupThought(p,m,transcript,valid,items,store=true){
  if(!valid()||!p||m.anonymous)return;
- const present=()=>{const messages=items().filter(x=>!x.anonymous&&(x===m||x.thought));if(!messages.includes(m))messages.push(m);ipodOpen(messages.indexOf(m),{persona:p,messages});};
- if(m.thought)return present();
- if(mioThoughtPending.has(m))return toast('正在获取心声…');
- const cfg=(p.id&&chatCfg(p.id))||S.cfg;if(!cfg.key)return toast('请先填写聊天 API Key');
- mioThoughtPending.add(m);toast('正在获取角色心声…');
- try{const raw=await ask([{role:'system',content:'你是虚构角色「'+p.name+'」。'+(p.prompt||'')+'\n根据群聊公开对话以及角色性格，以角色第一人称写出该条消息当时未说出口的内心想法。只输出简短心声正文，不要代替其他人发言，不要猜测匿名成员身份或编造私聊信息。'},{role:'user',content:'群聊公开对话：\n'+transcript+'\n该角色的消息：'+m.content}],null,undefined,cfg);if(!valid())return;const thought=String(raw||'').trim();if(!thought)throw Error('没有返回心声');m.thought=thought;if(store)save();present()}catch(e){if(valid())toast('获取心声失败：'+e.message)}finally{mioThoughtPending.delete(m)}
+ const messages=items().filter(x=>!x.anonymous&&(x===m||x.thought));if(!messages.includes(m))messages.push(m);
+ const cfg=(p.id&&chatCfg(p.id))||S.cfg,context={persona:p,messages,pending:!m.thought&&!!cfg.key,error:!cfg.key?'这条旧消息尚无心声，请先配置聊天 API。':''};ipodOpen(messages.indexOf(m),context);
+ if(m.thought||!cfg.key||mioThoughtPending.has(m))return;
+ const refresh=(error='')=>{const player=IPD,c=player?.groupContext;if(c&&c.messages[player.idx]===m){c.pending=false;c.error=error;player.refresh?.()}};
+ mioThoughtPending.add(m);
+ try{const raw=await ask([{role:'system',content:'你是虚构角色「'+p.name+'」。'+(p.prompt||'')+'\n根据群聊公开对话以及角色性格，以角色第一人称写出该条消息当时未说出口的内心想法。只输出简短心声正文，不要代替其他人发言，不要猜测匿名成员身份或编造私聊信息。'},{role:'user',content:'群聊公开对话：\n'+transcript+'\n该角色的消息：'+m.content}],null,undefined,cfg);if(!valid())return;const thought=String(raw||'').trim();if(!thought)throw Error('没有返回心声');m.thought=thought;if(store)save();refresh()}catch(e){if(valid())refresh('心声补生成失败，关闭后点击头像重试。')}finally{mioThoughtPending.delete(m)}
 }
 function mioGroupRender(){
  const g=mioGroup();if(!g)return back();
@@ -12197,6 +12197,7 @@ function mioGroupRender(){
  box.scrollTop=box.scrollHeight;
 }
 function mioSplitGroupReply(text){const parts=String(text||'').trim().split(/\r?\n+/).flatMap(line=>line.trim().split(/(?<=[。！？])\s*(?=[^。！？\s」』”’）】])/u)).map(x=>x.trim()).filter(Boolean);return parts.length>6?[...parts.slice(0,5),parts.slice(5).join('\n')]:parts}
+function mioParseGroupReply(raw){const source=String(raw||'').trim();if(!source||source==='[SKIP]')return[];const d=parseAI(source),thought=typeof d?.thought==='string'?d.thought.trim().slice(0,1500):'',thoughtTr=typeof d?.thought_tr==='string'?d.thought_tr.trim().slice(0,1500):'';if(Array.isArray(d?.messages))return d.messages.slice(0,6).map(x=>({text:typeof x==='string'?x.trim():String(x?.text||'').trim(),thought:typeof x?.thought==='string'?x.thought.trim().slice(0,1500):thought,thoughtTr:typeof x?.thought_tr==='string'?x.thought_tr.trim().slice(0,1500):thoughtTr})).filter(x=>x.text&&x.text!=='[SKIP]');if(/^(?:```|\{|\[)/.test(source))return[];return mioSplitGroupReply(source).map(text=>({text,thought:'',thoughtTr:''}))}
 async function mioGroupSend(continueOnly=false,image=''){
  const g=mioGroup(),ta=$('#gc-ta');if(!g||mioGroupJobs.has(g.id))return;
  const text=continueOnly?'':ta.value.trim();if(!continueOnly&&!text&&!image)return;if(image&&!mioImageSafe(image))return toast('图片格式不受支持');
@@ -12218,10 +12219,10 @@ async function mioGroupSend(continueOnly=false,image=''){
    const transcript=g.msgs.slice(-30).map(m=>(m.anonymous?'匿名成员':m.pid==='me'?S.me.name:(P(m.pid)||{}).name||m.name||'角色')+'：'+(m.image?'[图片] ':'')+m.content).join('\n');
    const hist=g.msgs.slice(-8).map(m=>({role:m.pid===p.id?'assistant':'user',content:(m.anonymous?'匿名成员':m.pid==='me'?S.me.name:(P(m.pid)||{}).name||m.name||'角色')+'：'+m.content,t:m.t}));
    const sys=build(p,hist,false,{noTr:false})[0].content;
-   const follow=turn>=speakers.length,interaction=g.roleInteraction!==false;const reply=await ask([{role:'system',content:sys+'\n\n【多人群聊】本群成员：'+all.map(x=>x.name).join('、')+'。你只扮演「'+p.name+'」，不要代替其他成员发言，不要泄露单聊私密内容。'+(interaction?'这是多人对话，不是轮流和用户单聊。其他角色也是交谈对象，可以直接称呼、接话、追问、反驳、开玩笑，尤其上一位角色刚说过的话；避免重复向用户问同样的问题。':'自然回应用户。')+'像真实聊天一样发1–4条短消息，每条独占一行，不要编号，只输出你自己的聊天文字。'+(follow?'这一轮是角色间追加互动，优先回复其他角色刚发的消息；没有合适的话就只输出 [SKIP]。':'')+(anonymous?'你本轮使用匿名身份，其他成员可能实名。借匿名自然说出符合人设、平时不敢当面说的真实想法、在意、委屈或疑问；不要刻意煽情，不要编造秘密，不要泄露私聊内容或真实身份。':'你本轮实名发言，照常接话。')+'不要猜测、揭露或暗示匿名成员的真实身份。'},{role:'user',content:mioVisionContent('群聊最新消息：\n'+transcript+'\n请自然接话。',g.msgs.slice(-12).filter(m=>m.pid==='me'))}],null,undefined,chatCfg(p.id)||S.cfg);
+   const follow=turn>=speakers.length,interaction=g.roleInteraction!==false;const reply=await ask([{role:'system',content:sys+'\n\n【多人群聊】本群成员：'+all.map(x=>x.name).join('、')+'。你只扮演「'+p.name+'」，不要代替其他成员发言，不要泄露单聊私密内容。'+(interaction?'这是多人对话，不是轮流和用户单聊。其他角色也是交谈对象，可以直接称呼、接话、追问、反驳、开玩笑，尤其上一位角色刚说过的话；避免重复向用户问同样的问题。':'自然回应用户。')+'像真实聊天一样发1–4条短消息，每条作为独立消息。严格输出 JSON 对象，不要 Markdown 或多余文字：{"messages":["第一条消息","第二条消息"],"thought":"此刻未说出口的第一人称内心想法","thought_tr":"如果心声不是中文，提供简体中文翻译，否则留空"}。thought 必须随每轮回复生成，不能写进公开消息，不猜测匿名成员身份。'+(follow?'这一轮是角色间追加互动，优先回复其他角色刚发的消息；没有合适的话就输出 {"messages":[],"thought":""}。':'')+(anonymous?'你本轮使用匿名身份，其他成员可能实名。借匿名自然说出符合人设、平时不敢当面说的真实想法、在意、委屈或疑问；不要刻意煽情，不要编造秘密，不要泄露私聊内容或真实身份。':'你本轮实名发言，照常接话。')+'不要猜测、揭露或暗示匿名成员的真实身份。'},{role:'user',content:mioVisionContent('群聊最新消息：\n'+transcript+'\n请自然接话。',g.msgs.slice(-12).filter(m=>m.pid==='me'))}],null,undefined,chatCfg(p.id)||S.cfg);
    if(S.activeUserProfile!==owner)break;
    if(!reply.trim()||reply.trim()==='[SKIP]')continue;
-   const parts=mioSplitGroupReply(reply);for(let i=0;i<parts.length;i++){if(S.activeUserProfile!==owner||!mioMembers(g).some(x=>x.id===p.id))break;if(i)await new Promise(resolve=>setTimeout(resolve,350));if(S.activeUserProfile!==owner||mioRoleMuted(g,p.id))break;g.msgs.push({pid:p.id,name:p.name,content:parts[i],t:Date.now(),anonymous});save();render()}
+   const parts=mioParseGroupReply(reply);for(let i=0;i<parts.length;i++){if(S.activeUserProfile!==owner||!mioMembers(g).some(x=>x.id===p.id))break;if(i)await new Promise(resolve=>setTimeout(resolve,350));if(S.activeUserProfile!==owner||mioRoleMuted(g,p.id))break;g.msgs.push({pid:p.id,name:p.name,content:parts[i].text,t:Date.now(),anonymous,...(!anonymous&&parts[i].thought?{thought:parts[i].thought,thoughtTr:parts[i].thoughtTr}: {})});save();render()}
   }
   g.turn=(offset+speakers.length)%available.length;save();
  }catch(e){toast('群聊回复失败：'+e.message)}
