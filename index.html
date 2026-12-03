@@ -3309,7 +3309,7 @@ setTimeout(function(){finish(true)},1800);
 <div id="modal"><div><textarea></textarea><div class="bt"><button class="btn no">取消</button><button class="btn fill ok">保存</button></div></div></div>
 <div id="toast"></div>
 
-<script id="mio-online-loader" src="online.js?v=14" defer></script>
+<script id="mio-online-loader" src="online.js?v=15" defer></script>
 <script>
 (async function(){
 
@@ -14597,13 +14597,15 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 #v-chat #msgs>.r>.col>.bw>.m:not(.stk):not(.image-msg),#v-mio-group #gc-msgs>.r>.col>.bw>.m:not(.stk):not(.image-msg){min-height:40px;box-sizing:border-box;min-width:0}
 #v-chat #msgs .r .col,#v-mio-group #gc-msgs .r .col{gap:2px}
 #v-chat #msgs .r.mio-no-avatar .col,#v-mio-group #gc-msgs .r.mio-no-avatar .col{max-width:85%}
-/* Group nickname occupies its own space above the avatar-aligned bubble. */
-#v-mio-group #gc-msgs>.r.ai:has(>.col>.nm),#v-mio-online-chat #net-msgs>.r.ai:has(>.col>.nm){position:relative;padding-top:16px}
-#v-mio-group #gc-msgs>.r.ai:has(>.col>.nm)>.col,#v-mio-online-chat #net-msgs>.r.ai:has(>.col>.nm)>.col{position:static}
-#v-mio-group #gc-msgs>.r.ai>.col>.nm,#v-mio-online-chat #net-msgs>.r.ai>.col>.nm{position:absolute;top:0;left:-4px;width:48px;text-align:center;font-size:11px;line-height:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#v-mio-group #gc-msgs>.r.mio-no-avatar>.col>.nm,#v-mio-online-chat #net-msgs>.r.mio-no-avatar>.col>.nm{left:0;width:auto;max-width:75%;text-align:left}
-#v-mio-group #gc-msgs>.r.ai>.col>.bw:has(>.m:not(.stk):not(.image-msg)),#v-mio-online-chat #net-msgs>.r.ai:has(>.col>.nm)>.col>.bw:has(>.m:not(.stk):not(.image-msg)){min-height:40px;margin-top:0}
-#v-mio-group #gc-msgs>.r.ai>.col>.bw>.m:not(.stk):not(.image-msg),#v-mio-online-chat #net-msgs>.r.ai:has(>.col>.nm)>.col>.bw>.m:not(.stk):not(.image-msg){align-self:center}
+/* 群聊昵称在头像右侧、气泡正上方；连续消息首条显示，行距统一。 */
+#v-mio-group #gc-msgs,#v-mio-online-chat #net-msgs.mio-group-messages{gap:10px}
+#v-mio-group #gc-msgs>.r,#v-mio-online-chat #net-msgs.mio-group-messages>.r{margin-block:0;padding-block:0;align-items:flex-start;column-gap:14px}
+#v-mio-group #gc-msgs>.r>.av,#v-mio-online-chat #net-msgs.mio-group-messages>.r>.av{align-self:flex-start;margin:0}
+#v-mio-group #gc-msgs>.r>.col,#v-mio-online-chat #net-msgs.mio-group-messages>.r>.col{display:flex;flex-direction:column;gap:4px;min-width:0;margin:0}
+#v-mio-group #gc-msgs>.r.ai>.col>.nm,#v-mio-online-chat #net-msgs.mio-group-messages>.r.ai>.col>.nm{position:static;align-self:flex-start;width:auto;max-width:100%;margin:0;padding:0;text-align:left;font-size:12px;line-height:16px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-mio-group #gc-msgs>.r>.col>.bw,#v-mio-online-chat #net-msgs.mio-group-messages>.r>.col>.bw{margin:0;min-height:0}
+#v-mio-group #gc-msgs>.r>.col>.bw:first-child:has(>.m:not(.stk):not(.image-msg)),#v-mio-online-chat #net-msgs.mio-group-messages>.r>.col>.bw:first-child:has(>.m:not(.stk):not(.image-msg)){margin-top:0}
+#v-mio-group #gc-msgs>.r>.col>.bw>.m:not(.stk):not(.image-msg),#v-mio-online-chat #net-msgs.mio-group-messages>.r>.col>.bw>.m:not(.stk):not(.image-msg){min-height:40px;box-sizing:border-box;align-self:flex-start}
 #v-mio-group #gc-msgs>.mio-group-typing>.col>.mio-typing-dots{margin-top:6px}
 .mio-search-count{padding:8px 16px;font-size:12px;color:var(--sub)}
 
