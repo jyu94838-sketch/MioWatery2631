@@ -550,7 +550,24 @@ async def lyric(mid: str, u: User = Depends(auth)):
 
 
 # ---------------------------------------------------------------- 播放
+PLAYBACK_SLOTS = asyncio.Semaphore(6)
+
 async def upstream_url(u, mid, media_mid=None, song_type=0):
+    try:
+        async with asyncio.timeout(24):
+            async with PLAYBACK_SLOTS:
+                for attempt in range(2):
+                    try:
+                        return await asyncio.wait_for(_upstream_url(u, mid, media_mid, song_type), timeout=10)
+                    except (TimeoutError, httpx.TransportError):
+                        if attempt:
+                            raise
+                        await asyncio.sleep(0.3)
+    except (TimeoutError, httpx.TransportError) as exc:
+        print("music playback temporary failure:", type(exc).__name__)
+        raise HTTPException(504, "QQ 音乐播放地址请求超时，请重试") from exc
+
+async def _upstream_url(u, mid, media_mid=None, song_type=0):
     cli = await need(u)
     if not media_mid:
         detail = await cli.song.get_detail(mid)
