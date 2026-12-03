@@ -44,35 +44,86 @@ def db():
     finally:
         c.close()
 
-with db() as c:
-    c.executescript('''
-    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, name TEXT NOT NULL, avatar TEXT NOT NULL DEFAULT '');
-    CREATE TABLE IF NOT EXISTS links(a TEXT NOT NULL REFERENCES users(id), b TEXT NOT NULL REFERENCES users(id), sender TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(a,b));
-    CREATE TABLE IF NOT EXISTS blocks(owner TEXT NOT NULL, peer TEXT NOT NULL, PRIMARY KEY(owner,peer));
-    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL, nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, read_at INTEGER, UNIQUE(sender,nonce));
-    CREATE INDEX IF NOT EXISTS pair_messages ON messages(sender,recipient,id);
-    CREATE INDEX IF NOT EXISTS unread_pair_messages ON messages(sender,recipient,id) WHERE read_at IS NULL;
-    CREATE INDEX IF NOT EXISTS read_pair_messages ON messages(sender,recipient,id) WHERE read_at IS NOT NULL;
-    CREATE INDEX IF NOT EXISTS links_by_b ON links(b,a);
-    CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, bucket INTEGER NOT NULL, n INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS chat_groups(id TEXT PRIMARY KEY, name TEXT NOT NULL, creator TEXT NOT NULL REFERENCES users(id));
-    CREATE TABLE IF NOT EXISTS group_members(gid TEXT NOT NULL REFERENCES chat_groups(id), uid TEXT NOT NULL REFERENCES users(id), inviter TEXT NOT NULL REFERENCES users(id), accepted INTEGER NOT NULL DEFAULT 0, joined_after INTEGER NOT NULL DEFAULT 0, read_cursor INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(gid,uid));
-    CREATE TABLE IF NOT EXISTS group_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, gid TEXT NOT NULL REFERENCES chat_groups(id), sender TEXT NOT NULL REFERENCES users(id), nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, UNIQUE(gid,sender,nonce));
-    CREATE INDEX IF NOT EXISTS group_msg_idx ON group_messages(gid,id);
-    CREATE INDEX IF NOT EXISTS group_members_by_uid ON group_members(uid,gid);
-    CREATE TABLE IF NOT EXISTS group_bots(id TEXT PRIMARY KEY,gid TEXT NOT NULL REFERENCES chat_groups(id),owner TEXT NOT NULL REFERENCES users(id),name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '',active INTEGER NOT NULL DEFAULT 1,last_trigger INTEGER NOT NULL DEFAULT 0,last_claim INTEGER NOT NULL DEFAULT 0,claim_token TEXT NOT NULL DEFAULT '',claim_fingerprint TEXT NOT NULL DEFAULT '');
-    ''')
-    # NULL identifies older rows that predate the photo/sticker distinction.
-    for table in ('messages','group_messages'):
-        if 'sticker' not in {r['name'] for r in c.execute('PRAGMA table_info('+table+')')}:
-            c.execute('ALTER TABLE '+table+' ADD COLUMN sticker INTEGER')
-    for column,kind in [('ai_allowed','INTEGER NOT NULL DEFAULT 0'),('ai_since','INTEGER NOT NULL DEFAULT 0'),('memory_allowed','INTEGER NOT NULL DEFAULT 0'),('memory_since','INTEGER NOT NULL DEFAULT 0'),('is_admin','INTEGER NOT NULL DEFAULT 0'),('muted_until','INTEGER NOT NULL DEFAULT 0')]:
-        if column not in {r['name'] for r in c.execute('PRAGMA table_info(group_members)')}:
-            c.execute('ALTER TABLE group_members ADD COLUMN '+column+' '+kind)
-    if 'bot_id' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
-        c.execute('ALTER TABLE group_messages ADD COLUMN bot_id TEXT')
-    if 'anonymous' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
-        c.execute('ALTER TABLE group_messages ADD COLUMN anonymous INTEGER NOT NULL DEFAULT 0')
+class PgRow(dict):
+    def __getitem__(self, key):
+        return tuple(self.values())[key] if isinstance(key, int) else super().__getitem__(key)
+
+def pg_row_factory(cursor):
+    names = [col.name for col in cursor.description] if cursor.description else []
+    return lambda values: PgRow(zip(names, values))
+
+def pg_connect():
+    import psycopg
+    return psycopg.connect(os.environ['DATABASE_URL'], password=os.environ['DATABASE_PASSWORD'],
+                           connect_timeout=10, sslmode='require', row_factory=pg_row_factory)
+
+class PgAdapter:
+    def __init__(self, conn):
+        self.conn = conn
+    def execute(self, sql, params=()):
+        if sql == 'BEGIN IMMEDIATE':
+            return self.conn.execute('SELECT pg_advisory_xact_lock(62483101)')
+        if sql == 'PRAGMA page_count':
+            return self.conn.execute("SELECT coalesce(sum(pg_total_relation_size(c.oid)),0) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='mio_online_private' AND c.relkind='r'")
+        if sql == 'PRAGMA page_size':
+            return self.conn.execute('SELECT 1')
+        if sql.startswith('INSERT OR IGNORE INTO '):
+            sql = sql.replace('INSERT OR IGNORE INTO ', 'INSERT INTO ', 1) + ' ON CONFLICT DO NOTHING'
+        sql = sql.replace('ORDER BY is_admin DESC,rowid', 'ORDER BY is_admin DESC,legacy_order')
+        sql = sql.replace('max(read_cursor,?)', 'greatest(read_cursor,?)')
+        sql = sql.replace('CASE WHEN ? THEN', 'CASE WHEN ? <> 0 THEN')
+        sql = sql.replace('WHEN bucket=excluded.bucket THEN n+1', 'WHEN limits.bucket=excluded.bucket THEN limits.n+1')
+        return self.conn.execute(sql.replace('?', '%s'), params)
+
+SQLITE_DB = db
+USE_POSTGRES = os.environ.get('ONLINE_DB_BACKEND') == 'postgres'
+
+@contextmanager
+def db():
+    if not USE_POSTGRES:
+        with SQLITE_DB() as c:
+            yield c
+        return
+    with pg_connect() as conn:
+        conn.execute('SET LOCAL search_path TO mio_online_private, pg_catalog')
+        conn.execute('SELECT pg_advisory_xact_lock(62483101)')
+        yield PgAdapter(conn)
+
+if not USE_POSTGRES:
+    with db() as c:
+        c.executescript('''
+        CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, name TEXT NOT NULL, avatar TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS links(a TEXT NOT NULL REFERENCES users(id), b TEXT NOT NULL REFERENCES users(id), sender TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(a,b));
+        CREATE TABLE IF NOT EXISTS blocks(owner TEXT NOT NULL, peer TEXT NOT NULL, PRIMARY KEY(owner,peer));
+        CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, recipient TEXT NOT NULL, nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, read_at INTEGER, UNIQUE(sender,nonce));
+        CREATE INDEX IF NOT EXISTS pair_messages ON messages(sender,recipient,id);
+        CREATE INDEX IF NOT EXISTS unread_pair_messages ON messages(sender,recipient,id) WHERE read_at IS NULL;
+        CREATE INDEX IF NOT EXISTS read_pair_messages ON messages(sender,recipient,id) WHERE read_at IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS links_by_b ON links(b,a);
+        CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, bucket INTEGER NOT NULL, n INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS chat_groups(id TEXT PRIMARY KEY, name TEXT NOT NULL, creator TEXT NOT NULL REFERENCES users(id));
+        CREATE TABLE IF NOT EXISTS group_members(gid TEXT NOT NULL REFERENCES chat_groups(id), uid TEXT NOT NULL REFERENCES users(id), inviter TEXT NOT NULL REFERENCES users(id), accepted INTEGER NOT NULL DEFAULT 0, joined_after INTEGER NOT NULL DEFAULT 0, read_cursor INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(gid,uid));
+        CREATE TABLE IF NOT EXISTS group_messages(id INTEGER PRIMARY KEY AUTOINCREMENT, gid TEXT NOT NULL REFERENCES chat_groups(id), sender TEXT NOT NULL REFERENCES users(id), nonce TEXT NOT NULL, content TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', t INTEGER NOT NULL, UNIQUE(gid,sender,nonce));
+        CREATE INDEX IF NOT EXISTS group_msg_idx ON group_messages(gid,id);
+        CREATE INDEX IF NOT EXISTS group_members_by_uid ON group_members(uid,gid);
+        CREATE TABLE IF NOT EXISTS group_bots(id TEXT PRIMARY KEY,gid TEXT NOT NULL REFERENCES chat_groups(id),owner TEXT NOT NULL REFERENCES users(id),name TEXT NOT NULL,avatar TEXT NOT NULL DEFAULT '',active INTEGER NOT NULL DEFAULT 1,last_trigger INTEGER NOT NULL DEFAULT 0,last_claim INTEGER NOT NULL DEFAULT 0,claim_token TEXT NOT NULL DEFAULT '',claim_fingerprint TEXT NOT NULL DEFAULT '');
+        ''')
+        # NULL identifies older rows that predate the photo/sticker distinction.
+        for table in ('messages','group_messages'):
+            if 'sticker' not in {r['name'] for r in c.execute('PRAGMA table_info('+table+')')}:
+                c.execute('ALTER TABLE '+table+' ADD COLUMN sticker INTEGER')
+        for column,kind in [('ai_allowed','INTEGER NOT NULL DEFAULT 0'),('ai_since','INTEGER NOT NULL DEFAULT 0'),('memory_allowed','INTEGER NOT NULL DEFAULT 0'),('memory_since','INTEGER NOT NULL DEFAULT 0'),('is_admin','INTEGER NOT NULL DEFAULT 0'),('muted_until','INTEGER NOT NULL DEFAULT 0')]:
+            if column not in {r['name'] for r in c.execute('PRAGMA table_info(group_members)')}:
+                c.execute('ALTER TABLE group_members ADD COLUMN '+column+' '+kind)
+        if 'bot_id' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
+            c.execute('ALTER TABLE group_messages ADD COLUMN bot_id TEXT')
+        if 'anonymous' not in {r['name'] for r in c.execute('PRAGMA table_info(group_messages)')}:
+            c.execute('ALTER TABLE group_messages ADD COLUMN anonymous INTEGER NOT NULL DEFAULT 0')
+    
+else:
+    with db() as c:
+        if not c.execute("SELECT to_regclass('mio_online_private.users')").fetchone()[0]:
+            raise RuntimeError('PostgreSQL schema not initialized')
 
 def fail(code, msg):
     raise HTTPException(code, msg)
