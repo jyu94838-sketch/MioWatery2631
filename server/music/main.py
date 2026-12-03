@@ -23,6 +23,8 @@ import secrets
 import shutil
 import sqlite3
 import time
+import tempfile
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -121,6 +123,57 @@ _db.close()
 
 URL_CACHE = {}  # token -> (url, expire_ts)
 
+# Account-scoped metadata only; never cache credentials or playable audio.
+METADATA_CACHE = OrderedDict()
+METADATA_INFLIGHT = {}
+METADATA_SLOTS = asyncio.Semaphore(8)
+METADATA_MAX = 512
+METADATA_WAIT_MAX = 64
+
+async def metadata_request(u, key, ttl, fetch):
+    await need(u)
+    identity = (u.uid, id(u.client), key)
+    now = time.monotonic()
+    cached = METADATA_CACHE.get(identity)
+    if cached and cached[0] > now:
+        METADATA_CACHE.move_to_end(identity)
+        return cached[1]
+    if identity in METADATA_INFLIGHT:
+        return await asyncio.shield(METADATA_INFLIGHT[identity])
+    if len(METADATA_INFLIGHT) >= METADATA_WAIT_MAX:
+        raise HTTPException(503, "音乐服务正在处理较多请求，请稍后重试")
+    client = u.client
+    async def run():
+        try:
+            async with asyncio.timeout(20):
+                async with METADATA_SLOTS:
+                    if u.client is not client or u.reauth_required:
+                        raise HTTPException(401, "not_logged_in")
+                    for attempt in range(2):
+                        try:
+                            result = await asyncio.wait_for(fetch(client), timeout=8)
+                            break
+                        except (TimeoutError, httpx.TransportError):
+                            if attempt:
+                                raise
+                            await asyncio.sleep(0.3)
+                    if u.client is not client or u.reauth_required:
+                        raise HTTPException(401, "not_logged_in")
+                    METADATA_CACHE[identity] = (time.monotonic()+ttl, result)
+                    METADATA_CACHE.move_to_end(identity)
+                    while len(METADATA_CACHE)>METADATA_MAX:
+                        METADATA_CACHE.popitem(last=False)
+                    return result
+        except (TimeoutError, httpx.TransportError) as exc:
+            print("music metadata temporary failure:", key[0], type(exc).__name__)
+            raise HTTPException(504, "QQ 音乐暂时响应超时，请稍后重试") from exc
+        finally:
+            METADATA_INFLIGHT.pop(identity,None)
+    task=asyncio.create_task(run())
+    METADATA_INFLIGHT[identity]=task
+    task.add_done_callback(lambda finished: None if finished.cancelled() else finished.exception())
+    return await asyncio.shield(task)
+
 
 # ---------------------------------------------------------------- 凭证 / 客户端
 def load_cred(u):
@@ -133,12 +186,20 @@ def load_cred(u):
 
 
 def save_cred(u, value):
-    fd = os.open(u.cred_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(value.model_dump(), handle)
+    fd, temp = tempfile.mkstemp(prefix=".credential-", dir=u.cred_file.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(value.model_dump(), handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, u.cred_file)
+    finally:
+        if os.path.exists(temp):os.unlink(temp)
 
 
 async def close_client(u):
+    for key in list(METADATA_CACHE):
+        if key[0]==u.uid:METADATA_CACHE.pop(key,None)
     if u.client is not None:
         try:
             await u.client.__aexit__(None, None, None)
@@ -194,7 +255,6 @@ async def lifespan(app):
         if cred:
             try:
                 await open_client(u, cred)
-                await ensure_fresh(u)
                 u.login_state = "connected"
             except Exception as e:
                 print("open client failed:", u.uid, type(e).__name__, e)
@@ -440,8 +500,7 @@ async def logout(u: User = Depends(auth)):
 # ---------------------------------------------------------------- 歌单 / 搜索 / 歌词
 @app.get("/api/music/playlists")
 async def playlists(u: User = Depends(auth)):
-    cli = await need(u)
-    res = await cli.user.get_created_songlist(int(u.cred.musicid))
+    res = await metadata_request(u,("playlists",),45,lambda cli:cli.user.get_created_songlist(int(u.cred.musicid)))
     out = []
     for p in res.playlists:
         d = dump(p)
@@ -456,8 +515,7 @@ async def playlists(u: User = Depends(auth)):
 
 @app.get("/api/music/playlist")
 async def playlist(id: int, page: int = 1, num: int = 30, u: User = Depends(auth)):
-    cli = await need(u)
-    res = await cli.songlist.get_detail(id, num=num, page=page)
+    res = await metadata_request(u,("playlist",id,page,num),60,lambda cli:cli.songlist.get_detail(id,num=num,page=page))
     d = dump(res)
     info = d.get("info") or {}
     songs = [norm_song(s) for s in (d.get("songs") or [])]
@@ -474,8 +532,7 @@ async def playlist(id: int, page: int = 1, num: int = 30, u: User = Depends(auth
 
 @app.get("/api/music/search")
 async def search(q: str, page: int = 1, num: int = 20, u: User = Depends(auth)):
-    cli = await need(u)
-    res = await cli.search.search_by_type(q, SearchType.SONG, num=num, page=page)
+    res = await metadata_request(u,("search",q,page,num),60,lambda cli:cli.search.search_by_type(q,SearchType.SONG,num=num,page=page))
     seen, songs = set(), []
     for s in find_songs(dump(res)):
         n = norm_song(s)
@@ -487,8 +544,7 @@ async def search(q: str, page: int = 1, num: int = 20, u: User = Depends(auth)):
 
 @app.get("/api/music/lyric")
 async def lyric(mid: str, u: User = Depends(auth)):
-    cli = await need(u)
-    res = await cli.lyric.get_lyric(mid, trans=True)
+    res = await metadata_request(u,("lyric",mid),600,lambda cli:cli.lyric.get_lyric(mid,trans=True))
     d = dump(res)
     return {"lrc": d.get("lyric", ""), "trans": d.get("trans", "")}
 
