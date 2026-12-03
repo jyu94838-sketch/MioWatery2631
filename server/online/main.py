@@ -22,6 +22,8 @@ app.add_middleware(CORSMiddleware, allow_origins=os.environ.get('ALLOWED_ORIGINS
 
 @app.middleware('http')
 async def limits(request, call_next):
+    if (DATA / 'online-maintenance.flag').exists() and request.url.path != '/health' and request.method != 'OPTIONS':
+        return JSONResponse({'detail':'联机服务维护中，请稍后重试'}, status_code=503, headers={'Retry-After':'60','Cache-Control':'no-store'})
     if request.method == 'POST':
         try:
             n=int(request.headers.get('content-length','0'))
