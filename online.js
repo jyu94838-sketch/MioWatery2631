@@ -1,5 +1,5 @@
 /* MioWatery human contacts. AI group replies use the inviting client's configured API, not the online server. */
-window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEditor,pickWall,mioReadVisionFile,rolePool,replyRole,openAlias}) => {
+window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEditor,pickWall,mioReadVisionFile,rolePool,replyRole,groupThought,openAlias}) => {
   if(window.mioOnlineOpen)return;
   const S=new Proxy({}, {get:(_,k)=>getState()[k]});
   const DEFAULT = 'https://mio-online-production.up.railway.app';
@@ -202,6 +202,7 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
       if(m.t&&(!prev?.t||Math.floor(prev.t/60000)!==Math.floor(m.t/60000))){const d=document.createElement('div');d.className='wxt mio-chat-time';d.textContent=hm(m.t);box.appendChild(d)}
       const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');r.dataset.netId=m.id;
       const a=document.createElement('div');a.className='av';const cached=profileOwner===identity()&&!m.bot_id?profileCache.get(m.sender):null;const bot=m.bot_id?aiState?.bots?.find(b=>b.id===m.bot_id):null;a.innerHTML=pic(m.anonymous?{name:'匿名'}:me?(myProfile||cached||{name:S.me?.name||'我'}):active.group?(bot||cached||{name:m.sender_name,avatar:m.sender_avatar}):active);
+      if(active.group&&m.bot_id&&!m.anonymous&&groupThought){a.title='查看角色心声';a.style.cursor='pointer';a.onclick=()=>{const peer=active,owner=identity(),pid=botMap(peer.id)[m.bot_id],role=pid?(S.personas||[]).find(x=>x.id===pid&&x.boundUser===S.activeUserProfile&&!x.blocked):null,persona=role||{name:m.sender_name||bot?.name||'角色',avatar:safeImage(bot?.avatar||m.sender_avatar)?(bot?.avatar||m.sender_avatar):''};const transcript=records.filter(x=>x.id<=m.id).slice(-30).map(x=>(x.anonymous?'匿名成员':x.sender_name||'群成员')+'：'+x.content).join('\n');groupThought(persona,m,transcript,()=>valid()&&owner===identity()&&active===peer&&shown('mio-online-chat'),()=>records.filter(x=>x.bot_id===m.bot_id),false)};}
       if(p.avatar!=='first'&&p.avatar!=='none')a.style.setProperty('visibility','visible','important');
       if(p.avatar==='none'){a.style.setProperty('display','none','important');r.classList.add('mio-no-avatar')}
       const col=document.createElement('div');col.className='col';
