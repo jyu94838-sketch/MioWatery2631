@@ -13430,25 +13430,46 @@ addEventListener('unhandledrejection',e=>{const r=e.reason,nm=(r&&r.name)||'',ms
  console.warn('[unhandledrejection]',nm,msg,r&&r.stack);e.preventDefault();
  if(nm==='AbortError'||nm==='NotAllowedError')return;
  const t=document.getElementById('toast');if(t){t.textContent='出错了：'+String(msg).slice(0,80);t.classList.add('on');clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.classList.remove('on'),3200)}});
-/* v76: keep layout glued to the visual viewport when the iOS keyboard opens */
+/* Miao keyboard viewport: all chat surfaces follow the visible viewport */
 (function(){
- const vv=window.visualViewport,root=document.documentElement;if(!vv)return;
- let raf=0;
+ const vv=window.visualViewport,root=document.documentElement;
+ const views='#v-chat,#v-offline,#v-mio-group,#v-mio-online-chat';
+ const fields='#ta,#of-ta,#gc-ta,#net-ta,#v-offline textarea';
+ const logs='#msgs,#of-list,#gc-msgs,#net-msgs';
+ let frame=0,baseline=0,lastH=0,lastTop=0,lastView=null,follow=false,timers=[];
+ function visibleView(){return [...document.querySelectorAll(views)].find(e=>e.classList.contains('on')&&e.getClientRects().length)||null}
+ function schedule(){if(!frame)frame=requestAnimationFrame(fit)}
+ function settle(){timers.forEach(clearTimeout);timers=[0,60,160,300,500,800].map(ms=>setTimeout(schedule,ms))}
  function fit(){
-  raf=0;
-  const open=window.innerHeight-vv.height>100;
-  if(open){
-   root.style.setProperty('--app-h',vv.height+'px');root.style.setProperty('--app-top',vv.offsetTop+'px');
-   if(!root.classList.contains('kb')){root.classList.add('kb');const m=document.getElementById('msgs');if(m&&m.offsetParent)m.scrollTop=1e9}
-  }else if(root.classList.contains('kb')){
-   root.classList.remove('kb');root.style.removeProperty('--app-h');root.style.removeProperty('--app-top');
+  frame=0;
+  const field=document.activeElement,focused=!!field?.matches?.(fields),view=visibleView();
+  const height=Math.round(vv?.height||window.innerHeight),top=Math.max(0,Math.round(vv?.offsetTop||0));
+  const layout=Math.max(window.innerHeight,root.clientHeight);
+  if(!baseline)baseline=layout;
+  if(!focused&&!root.classList.contains('kb'))baseline=Math.max(layout,height);
+  const editing=!!field?.matches?.('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]),[contenteditable=true]');
+  const open=(editing||root.classList.contains('kb'))&&((Math.max(layout,baseline)-height>75)||(focused&&top>60));
+  const active=open;
+  const log=view?.querySelector(logs);
+  const changed=height!==lastH||top!==lastTop||view!==lastView;
+  const near=log&&log.scrollHeight-log.clientHeight-log.scrollTop<100;
+  if(active){
+   root.style.setProperty('--app-h',height+'px');root.style.setProperty('--app-top',top+'px');
+   root.classList.add('kb');root.classList.toggle('mio-chat-keyboard',!!view&&focused||!!view&&open);
+   if(log&&changed&&(follow||near)){requestAnimationFrame(()=>{if(log.isConnected)log.scrollTop=log.scrollHeight})}
+  }else{
+   root.classList.remove('kb','mio-chat-keyboard');root.style.removeProperty('--app-h');root.style.removeProperty('--app-top');
+   if(!focused)baseline=Math.max(layout,height);
+   if(window.scrollY)window.scrollTo(0,0);
   }
-  if(window.scrollY||document.body.scrollTop){window.scrollTo(0,0);document.body.scrollTop=0}
+  lastH=height;lastTop=top;lastView=view;follow=false;
  }
- const sched=()=>{if(!raf)raf=requestAnimationFrame(fit)};
- vv.addEventListener('resize',sched);vv.addEventListener('scroll',sched);
- addEventListener('orientationchange',()=>setTimeout(sched,300));
- document.addEventListener('focusout',()=>setTimeout(sched,120));
+ vv?.addEventListener('resize',schedule);vv?.addEventListener('scroll',schedule);
+ window.addEventListener('resize',schedule);window.addEventListener('pageshow',settle);
+ window.addEventListener('orientationchange',()=>{baseline=0;settle()});
+ document.addEventListener('focusin',e=>{if(e.target.matches?.(fields)){follow=true;settle()}else schedule()});
+ document.addEventListener('focusout',settle);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)settle()});
  fit();
 })();
 </script>
@@ -14743,5 +14764,21 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 <script id="miao-credits-script">
 (()=>{const key='miao-credits-acknowledged-v2',dialog=document.getElementById('miao-credits'),button=document.getElementById('miao-credits-open');let acknowledged=false;try{acknowledged=localStorage.getItem(key)==='1'}catch(_){}const show=()=>{if(!dialog.open){dialog.querySelector('.miao-credit-scroll').scrollTop=0;dialog.showModal()}};dialog.addEventListener('cancel',e=>e.preventDefault());dialog.addEventListener('close',()=>{if(dialog.returnValue==='acknowledged'){acknowledged=true;try{localStorage.setItem(key,'1')}catch(_){}}});button.addEventListener('click',show);const first=()=>{if(!acknowledged)show()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',first,{once:true});else first()})();
 </script>
+
+<style id="mio-chat-keyboard-viewport">
+html.mio-chat-keyboard body :is(#v-chat,#v-offline,#v-mio-group,#v-mio-online-chat).on{
+ position:fixed!important;top:var(--app-top,0px)!important;bottom:auto!important;height:var(--app-h,100dvh)!important;max-height:var(--app-h,100dvh)!important;min-height:0!important;box-sizing:border-box!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;
+}
+html.mio-chat-keyboard body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > :is(#msgs,#gc-msgs,#net-msgs),
+html.mio-chat-keyboard body #v-offline.on .of-list{
+ position:relative!important;top:auto!important;bottom:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain;
+}
+html.mio-chat-keyboard body #v-offline.on :is(.of-wrap,.of-body){flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
+html.mio-chat-keyboard body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > :is(#inp,#gc-inp,#net-inp),
+html.mio-chat-keyboard body #v-offline.on .of-in{
+ position:relative!important;top:auto!important;bottom:auto!important;flex:0 0 auto!important;min-height:0!important;max-height:none!important;box-sizing:border-box!important;padding-bottom:8px!important;margin-bottom:0!important;transform:none!important;
+}
+html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1em)!important;scroll-margin-bottom:8px}
+</style>
 </body>
 </html>
