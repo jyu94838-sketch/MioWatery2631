@@ -167,6 +167,11 @@ async def metadata_request(u, key, ttl, fetch):
         except (TimeoutError, httpx.TransportError) as exc:
             print("music metadata temporary failure:", key[0], type(exc).__name__)
             raise HTTPException(504, "QQ 音乐暂时响应超时，请稍后重试") from exc
+        except HTTPException:
+            raise
+        except Exception as exc:
+            print("music metadata upstream failure:", key[0], type(exc).__name__, flush=True)
+            raise HTTPException(502, "QQ 音乐接口暂时异常，请稍后重试") from exc
         finally:
             METADATA_INFLIGHT.pop(identity,None)
     task=asyncio.create_task(run())
@@ -306,10 +311,11 @@ async def auth(x_access_key: str = Header(default="")):
                 cred = load_cred(found)
                 if cred:
                     try:
-                        await open_client(found, cred)
+                        await asyncio.wait_for(open_client(found, cred), timeout=8)
                         found.login_state = "connected"
                     except Exception as exc:
-                        print("public session restore failed:", type(exc).__name__)
+                        print("public session restore failed:", type(exc).__name__, flush=True)
+                        raise HTTPException(503, "音乐登录状态暂时无法恢复，请稍后重试") from exc
     return found
 
 
@@ -572,6 +578,11 @@ async def upstream_url(u, mid, media_mid=None, song_type=0):
     except (TimeoutError, httpx.TransportError) as exc:
         print("music playback temporary failure:", type(exc).__name__)
         raise HTTPException(504, "QQ 音乐播放地址请求超时，请重试") from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print("music playback upstream failure:", type(exc).__name__, flush=True)
+        raise HTTPException(502, "QQ 音乐音源接口暂时异常，请稍后重试") from exc
 
 async def _upstream_url(u, mid, media_mid=None, song_type=0):
     cli = await need(u)
@@ -702,6 +713,12 @@ async def stream(token: str, request: Request):
         out = {k: r.headers[k] for k in ("content-length", "content-range", "accept-ranges") if k in r.headers}
         out.setdefault("accept-ranges", "bytes")
         ct = r.headers.get("content-type", "")
+        if ct.lower().startswith(("text/", "application/json", "application/xml", "application/xhtml")):
+            print("music stream returned non-audio response", flush=True)
+            await r.aclose()
+            await http.aclose()
+            URL_CACHE.pop(token, None)
+            raise HTTPException(502, "QQ 音乐音源未返回有效音频，请稍后重试")
         if not ct or ct.startswith("application/") or "octet" in ct:
             ct = "audio/mp4" if ".m4a" in v.split("?")[0] else "audio/mpeg"
         out["content-type"] = ct
