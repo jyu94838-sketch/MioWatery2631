@@ -26,7 +26,7 @@ def assign_pending(c):
     loads={i:c.execute('SELECT count(*) FROM applications WHERE reviewer=?',(i,)).fetchone()[0] for i in ids}
     rows=c.execute("SELECT id FROM applications WHERE status='pending' AND (reviewer IS NULL OR reviewer NOT IN ("+','.join('?' for _ in ids)+")) ORDER BY created,id",ids).fetchall()
     for row in rows:
-        i=min(ids,key=lambda v:(loads[v],v));c.execute('UPDATE applications SET reviewer=? WHERE id=?',(i,row['id']));loads[i]+=1
+        i=min(ids,key=lambda v:(loads[v],-v));c.execute('UPDATE applications SET reviewer=? WHERE id=?',(i,row['id']));loads[i]+=1
 
 @contextmanager
 def db():
