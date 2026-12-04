@@ -4183,7 +4183,7 @@ function rpsTxSheet(){const cur=S.rolePhoneLockText==='dark'?'dark':'light';iosS
 function rpsHomeBind(p){
  $$('[data-rps-img]').forEach(e=>e.onclick=()=>{const i=+e.dataset.rpsImg,st=rolePhoneStore(p.id);if(!(st.wgImgs||[])[i])return rpsWgPick(p.id,i);iosSheet({items:[{label:'更换图片',run:()=>rpsWgPick(p.id,i)},{label:'移除图片',red:1,run:()=>{st.wgImgs[i]='';save();rolePhoneRender()}}]})});
  const c=$('[data-rps-contacts]');if(c)c.onclick=()=>{rolePhonePersonaId='';rolePhoneActiveApp='';rolePhoneRender()};
- const s=$('[data-rps-settings]');if(s)s.onclick=()=>iosSheet({title:'设置',items:[{label:'更换主屏幕壁纸',run:()=>rpsWpSheet('home',p.id)},{label:'更换锁屏壁纸',run:()=>rpsWpSheet('lock')},{label:'锁屏消息文字颜色',run:()=>rpsTxSheet()},{label:'一键生成全部内容',run:()=>rolePhoneGenerateAll(p.id)},{label:'退出角色手机 · 返回我的桌面',run:()=>{rolePhonePersonaId='';rolePhoneActiveApp='';rolePhoneChat='';rolePhoneNote=-1;rolePhoneSfDetail=null;rolePhoneSfCol.clear();stack=['home'];go('home',false)}}]})}
+ const s=$('[data-rps-settings]');if(s)s.onclick=()=>iosSheet({title:'设置',items:[{label:'更换主屏幕壁纸',run:()=>rpsWpSheet('home',p.id)},{label:'更换锁屏壁纸',run:()=>rpsWpSheet('lock')},{label:'锁屏消息文字颜色',run:()=>rpsTxSheet()},{label:'一键生成全部内容',run:()=>rolePhoneGenerateAll(p.id)},{label:'退出角色手机 · 返回我的桌面',run:()=>{rolePhonePersonaId='';rolePhoneActiveApp='';rolePhoneChat='';rolePhoneNote=-1;rolePhoneSfDetail=null;rpSmallView=null;rolePhoneSfCol.clear();stack=['home'];go('home',false)}}]})}
 if(!window.__rpsTick)window.__rpsTick=setInterval(()=>{const n=rpsNow();['rps-t','rpl-t'].forEach(i=>{const e=document.getElementById(i);if(e)e.textContent=n.t});const h=document.getElementById('rps-h'),m=document.getElementById('rps-m');if(h)h.setAttribute('transform','rotate('+n.h+' 50 50)');if(m)m.setAttribute('transform','rotate('+n.m+' 50 50)')},10000);
 function rolePhoneRender(){
  const root=$('#rp-body');if(!root)return;{const v=$('#v-rolephones');if(v)v.classList.toggle('rpk',!rolePhoneActiveApp||!['message','monologue','notes','phone','music','twitter','shop','safari'].includes(rolePhoneActiveApp))}
@@ -4220,9 +4220,24 @@ const RPI={
  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
  cp:'<path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.5 3.5a1.8 1.8 0 0 1 2.5 2.5L12 15l-3.5 1 1-3.5z"/>'};
 const rpSvg=(k,f)=>`<svg viewBox="0 0 24 24" fill="${f?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${RPI[k]}</svg>`;
+let rpSmallView=null;const rpSmallJobs=new Set();
+function rpSmallExisting(p){return (S.personas||[]).find(x=>x.id!==p.id&&x.boundUser===S.activeUserProfile&&x.mioRoleAliasOf&&mioRoleRoot(x)===mioRoleRoot(p))||null}
+function rpSmallEntry(p,st){const a=rpSmallExisting(p),name=a?.name||st.secondaryAccount?.name||'角色小号';return `<button type="button" class="wx-row rp-small-entry" data-rp-small-open><div class="wx-av">${a?av(a):'<span>小</span>'}</div><div class="wx-c"><div><b>${esc(name)}</b><i>小号</i></div><small>查看独立聊天记录与朋友圈</small></div><span>›</span></button>`}
+function rpSmallNormalize(raw,existing){const obj=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{},str=x=>String(x??'').trim();const chats=(Array.isArray(obj.chats)?obj.chats:[]).slice(0,12).map((x,i)=>({name:str(x.name||x.contact)||'联系人 '+(i+1),messages:(Array.isArray(x.messages)?x.messages:[]).slice(0,30).map(m=>({own:m.own===true||m.from==='角色',text:str(m.text||m.content),tr:str(m.tr),time:str(m.time)})).filter(m=>m.text)})).filter(x=>x.messages.length);const moments=(Array.isArray(obj.moments)?obj.moments:[]).slice(0,15).map(x=>({text:str(x.text||x.content),tr:str(x.tr),time:str(x.time),likes:(Array.isArray(x.likes)?x.likes:[]).map(str).filter(Boolean).slice(0,20),comments:(Array.isArray(x.comments)?x.comments:[]).slice(0,10).map(y=>({name:str(y.name),text:str(y.text),tr:str(y.tr)})).filter(y=>y.text)})).filter(x=>x.text);return {name:existing?.name||str(obj.name)||'角色小号',handle:existing?.handle||str(obj.handle),chats,moments,generatedAt:Date.now()}}
+function rpSmallRender(p,st){const data=st.secondaryAccount,a=rpSmallExisting(p),name=a?.name||data?.name||'角色小号',v=rpSmallView,job=rpSmallJobs.has(p.id),tab=v.tab||'chats';let body='';
+ if(!data){body=`<div class="wx-e">${job?'正在生成小号的旧聊天记录和朋友圈…':'尚未生成小号内容'}<br>${job?'':'<button type="button" class="rp-small-action" data-rp-small-gen>生成小号内容</button>'}</div>`}
+ else if(tab==='moments'){body=(data.moments||[]).map(m=>`<article class="rp-small-post"><div class="wx-av">${a?av(a):esc(name.slice(0,1))}</div><div class="rp-small-postbody"><b>${esc(name)}</b><p>${esc(m.text)}</p>${m.tr?`<small class="rp-small-translation">${esc(m.tr)}</small>`:''}<small>${esc(m.time)}</small>${m.likes?.length?`<div class="rp-small-comments">♡ ${esc(m.likes.join('、'))}</div>`:''}${(m.comments||[]).map(y=>`<div class="rp-small-comments"><b>${esc(y.name)}</b>：${esc(y.text)}${y.tr?`<small class="rp-small-translation">${esc(y.tr)}</small>`:''}</div>`).join('')}</div></article>`).join('')||'<div class="wx-e">没有朋友圈记录</div>'}
+ else if(Number.isInteger(v.thread)&&data.chats?.[v.thread]){const t=data.chats[v.thread];return `<div class="wx"><div class="wx-bar"><button class="l" data-rp-small-thread-back>${rpSvg('bk')}</button><span>${esc(t.name)}</span><span></span></div><div class="wx-sc wx-body">${t.messages.map(m=>`<div class="wx-t">${esc(m.time)}</div><div class="wx-r${m.own?' me':''}"><div class="wx-av">${m.own?(a?av(a):esc(name.slice(0,1))):esc(t.name.slice(0,1))}</div><div class="wx-m">${esc(m.text)}${m.tr?`<div class="wx-tr">${esc(m.tr)}</div>`:''}</div></div>`).join('')}</div></div>`}
+ else{body=(data.chats||[]).map((t,i)=>{const last=t.messages.at(-1);return `<button type="button" class="wx-row rp-small-entry" data-rp-small-thread="${i}"><div class="wx-av">${esc(t.name.slice(0,1))}</div><div class="wx-c"><div><b>${esc(t.name)}</b><i>${esc(last?.time||'')}</i></div><small>${esc(last?.text||'')}</small></div><span>›</span></button>`}).join('')||'<div class="wx-e">没有聊天记录</div>'}
+ return `<div class="wx"><div class="wx-bar"><button class="l" data-rp-small-back>${rpSvg('bk')}</button><span>${esc(name)}</span><button class="r" data-rp-small-gen aria-label="重新生成" ${job?'disabled':''}>${rpSvg('star')}</button></div><div class="wx-sc"><div class="rp-small-profile"><div class="wx-av">${a?av(a):esc(name.slice(0,1))}</div><div><b>${esc(name)}</b><small>${esc(data?.handle||'独立小号')} · 模拟历史记录</small></div></div><div class="rp-small-tabs"><button data-rp-small-tab="chats" class="${tab==='chats'?'on':''}">聊天记录</button><button data-rp-small-tab="moments" class="${tab==='moments'?'on':''}">朋友圈</button></div>${body}</div></div>`}
+async function rpSmallGenerate(pid){const p=P(pid),owner=S.activeUserProfile;if(!p||p.boundUser!==owner||rpSmallJobs.has(pid))return;const st=rolePhoneStore(pid),old=st.secondaryAccount,a=rpSmallExisting(p);if(old&&!confirm('重新生成会替换这个小号的模拟历史记录，继续吗？'))return;rpSmallJobs.add(pid);const visible=()=>S.activeUserProfile===owner&&rolePhonePersonaId===pid&&rolePhoneActiveApp==='message'&&rpSmallView?.pid===pid;if(visible())rolePhoneRender();
+ try{const sys=rolePhonePrompt(p)+'\n这个角色在认识用户之前或平日就拥有一个独立的虚构微信小号，并非刚刚注册，也不是用户的账号。小号的聊天和朋友圈要与主账号区分，保持人设和已知关系一致。'+(a?'已存在的小号名称：'+a.name+'；请保留这个名字。':'根据角色设定取一个长期使用的小号昵称。')+'生成跨越过去几周或几个月的模拟历史：3–5 个虚构朋友或联系人，每组 4–8 条有来有往的消息；6–9 条不同日期的朋友圈，包含生活琐事、心情、兴趣，部分可含点赞或简短评论。不要编造真实第三方隐私、真实号码或真实聊天。外语角色用其语言并附简体中文翻译，不写露骨内容。仅返回 JSON：{"name":"昵称","handle":"虚构账号名","chats":[{"name":"联系人","messages":[{"own":true,"text":"消息","tr":"翻译或空","time":"日期时间"}]}],"moments":[{"text":"文案","tr":"翻译或空","time":"日期时间","likes":["虚构昵称"],"comments":[{"name":"昵称","text":"评论","tr":"翻译或空"}]}]}。own=true 是小号主人，false 是联系人。';
+ const raw=rolePhoneParse(await ask([{role:'system',content:sys},{role:'user',content:'生成这个既有小号的朋友圈和聊天历史。'}],null,{max_tokens:6000},rolePhoneConfig()));const next=rpSmallNormalize(raw,a);if(!next.chats.length||!next.moments.length)throw Error('返回的小号聊天或朋友圈不完整');if(S.activeUserProfile!==owner||!P(pid)||st.secondaryAccount!==old)return;st.secondaryAccount=next;save();if(visible())toast('小号历史内容已生成');
+ }catch(e){if(visible())toast('小号生成失败：'+e.message,4500)}finally{rpSmallJobs.delete(pid);if(visible())rolePhoneRender()}}
 function rpWx(arr){
  const pid=rolePhonePersonaId,p=P(pid)||{name:'角色'},st=rolePhoneStore(pid),rm=n=>(st.remarks||{})[n]||n,
   me=S.me.name||'用户',ownerRe=/^(角色|我|自己|me|owner)$/i;
+ if(rpSmallView?.pid===pid)return rpSmallRender(p,st);
  const rows=arr.map((m,i)=>{const o=typeof m==='string'?{text:m,from:i%2?'角色':'用户'}:m,f=String(o.from||o.role||'');
   return{chat:String(o.chat||o.to||me),own:ownerRe.test(f)||f===p.name,u:o.isUser===true||o.user===true,text:String(o.text||o.content||''),tr:String(o.tr||o.translation||''),time:o.time||''}});
  const groups={};rows.forEach(r=>{const g=groups[r.chat]=groups[r.chat]||{rows:[],u:r.chat===me||r.chat==='用户'};g.rows.push(r);if(r.u)g.u=true});
@@ -4235,11 +4250,11 @@ function rpWx(arr){
  }
  const tab=rolePhoneWxTab,row=(n,sub)=>`<div class="wx-row" data-wx="${esc(n)}"><div class="wx-av">${face(n)}</div><div class="wx-c">${sub}</div></div>`;
  let main;
- if(tab===0)main=`<div class="wx-s">${rpSvg('se')}搜索</div><div class="wx-list">${names.map(n=>{const g=groups[n].rows,l=g[g.length-1];
+ if(tab===0)main=`<div class="wx-s">${rpSvg('se')}搜索</div><div class="wx-list">${rpSmallEntry(p,st)}${names.map(n=>{const g=groups[n].rows,l=g[g.length-1];
    return row(n,`<div><b>${esc(rm(n))}</b><i>${esc(l.time)}</i></div><small>${esc(l.text)}</small>`)}).join('')||'<div class="wx-e">还没有聊天记录，点右上角星标生成</div>'}</div>`;
  else if(tab===1)main=`<div class="wx-list">${names.map(n=>row(n,`<div><b>${esc(rm(n))}</b></div>`)).join('')}</div>`;
  else if(tab===2)main=`<div class="wx-list">${['朋友圈','视频号','扫一扫','看一看','小程序'].map(x=>`<div class="wx-row"><div class="wx-c"><div><b>${x}</b></div></div></div>`).join('')}</div>`;
- else main=`<div class="wx-list"><div class="wx-row"><div class="wx-av" style="width:64px;height:64px">${av(p)}</div><div class="wx-c"><div><b>${esc(p.name)}</b></div><small>微信号：${esc(p.handle||pid)}</small></div></div></div>`;
+ else main=`<div class="wx-list"><div class="wx-row"><div class="wx-av" style="width:64px;height:64px">${av(p)}</div><div class="wx-c"><div><b>${esc(p.name)}</b></div><small>微信号：${esc(p.handle||pid)}</small></div></div>${rpSmallEntry(p,st)}</div>`;
  const T=[['ch','聊天'],['ct','通讯录'],['ds','发现'],['me','我']];
  return `<div class="wx"><div class="wx-bar"><button class="l" data-wx-home>${rpSvg('bk')}</button><span>${['微信','通讯录','发现','我'][tab]}</span><button class="r" data-wx-gen>${rpSvg('star')}</button></div><div class="wx-sc">${main}</div><div class="wx-tabs">${T.map((t,i)=>`<button data-wx-tab="${i}"${i===tab?' class="on"':''}>${rpSvg(t[0],i===tab&&i===0)}${t[1]}</button>`).join('')}</div></div>`;
 }
@@ -4644,6 +4659,12 @@ async function rpSfGen(id,quiet){
  finally{const e2=$('#rp-body .sf');if(e2)e2.classList.remove('busy')}
 }
 function rolePhoneBind(){
+ $('#rp-body [data-rp-small-open]').forEach(e=>e.onclick=()=>{const pid=rolePhonePersonaId;rpSmallView={pid,tab:'chats',thread:null};rolePhoneRender();if(!rolePhoneStore(pid).secondaryAccount)rpSmallGenerate(pid)});
+ $('#rp-body [data-rp-small-back]').forEach(e=>e.onclick=()=>{rpSmallView=null;rolePhoneChat='';rolePhoneRender()});
+ $('#rp-body [data-rp-small-tab]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.tab=e.dataset.rpSmallTab;rpSmallView.thread=null;rolePhoneRender()}});
+ $('#rp-body [data-rp-small-thread]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.thread=Number(e.dataset.rpSmallThread);rolePhoneRender();const sc=$('#rp-body .wx-body');if(sc)sc.scrollTop=sc.scrollHeight}});
+ $('#rp-body [data-rp-small-thread-back]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.thread=null;rolePhoneRender()}});
+ $('#rp-body [data-rp-small-gen]').forEach(e=>e.onclick=()=>rpSmallGenerate(rolePhonePersonaId));
  $('#rp-body [data-sf-tab]').forEach(e=>e.onclick=()=>{rolePhoneSfTab=+e.dataset.sfTab;rolePhoneSfDetail=null;rolePhoneRender()});
  $('#rp-body [data-sf-open]').forEach(e=>e.onclick=()=>{const st=rolePhoneStore(rolePhonePersonaId),n=sfNorm(st.apps.safari,st.generatedAt||Date.now()),item=n[sfLists[rolePhoneSfTab]][+e.dataset.sfOpen];if(!item)return;rolePhoneSfScroll=$('#rp-body .sf-sc')?.scrollTop||0;rolePhoneSfDetail={tab:rolePhoneSfTab,key:sfKey(item)};rolePhoneRender();if(!item.content)sfReadFull(rolePhonePersonaId,rolePhoneSfTab,sfKey(item))});
  $('#rp-body [data-sf-back]').forEach(e=>e.onclick=()=>{rolePhoneSfDetail=null;rolePhoneRender();const sc=$('#rp-body .sf-sc');if(sc)sc.scrollTop=rolePhoneSfScroll});
@@ -5759,7 +5780,7 @@ document.addEventListener('click',e=>{
   if(!_in('#plus,#pm')||_in('#pm button'))$('#pm').classList.remove('on');
   if(!_in('#sp,#smile'))$('#sp').classList.remove('on');
   if(x=q('[data-rp-persona]')){rolePhonePersonaId=x.dataset.rpPersona;rolePhoneActiveApp='';rolePhoneRender()}
-  else if(x=q('[data-rp-app]')){rolePhoneActiveApp=x.dataset.rpApp;rolePhoneSfDetail=null;rolePhoneRender()}
+  else if(x=q('[data-rp-app]')){rolePhoneActiveApp=x.dataset.rpApp;rolePhoneSfDetail=null;rpSmallView=null;rolePhoneRender()}
   else if(x=q('[data-go]'))go(x.dataset.go);
   else if(q('[data-back]'))back();
   else if(x=q('[data-t]')){T=+x.dataset.t;rApp()}
@@ -14819,4 +14840,9 @@ html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1e
 #rp-body .sf-article-body,#rp-body .sf-article-tr{white-space:pre-wrap;font-size:16px;line-height:1.85;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 #rp-body .sf-article-tr{margin:16px 0 0;padding:12px 0;border-top:1px solid var(--line);opacity:.8}
 #rp-body .sf-read{border:0;border-radius:12px;padding:12px 18px;margin-top:16px;color:#fff;background:#007aff}
+</style><style id="rp-small-account-style">
+#rp-body .rp-small-entry{display:flex;width:100%;text-align:left;align-items:center;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}#rp-body .rp-small-entry .wx-c{flex:1;min-width:0}
+#rp-body .rp-small-profile{display:flex;align-items:center;gap:14px;padding:20px 16px}#rp-body .rp-small-profile .wx-av{width:50px;height:50px}#rp-body .rp-small-profile small{display:block;color:var(--sub);margin-top:4px}
+#rp-body .rp-small-tabs{display:flex;gap:6px;padding:8px 16px;border-bottom:1px solid var(--line)}#rp-body .rp-small-tabs button{flex:1;border:0;background:var(--p);color:inherit;padding:10px;border-radius:9px;font:inherit}#rp-body .rp-small-tabs button.on{background:#07c160;color:white}
+#rp-body .rp-small-post{display:flex;gap:12px;padding:16px;border-bottom:1px solid var(--line)}#rp-body .rp-small-postbody{flex:1;min-width:0;overflow-wrap:anywhere}#rp-body .rp-small-postbody p{white-space:pre-wrap;margin:6px 0;line-height:1.65}#rp-body .rp-small-postbody small{color:var(--sub);display:block;margin:6px 0}#rp-body .rp-small-comments{background:var(--p);padding:7px 9px;margin-top:2px;font-size:13px;line-height:1.5}#rp-body .rp-small-translation{white-space:pre-wrap}#rp-body .rp-small-action{margin-top:14px;border:0;border-radius:10px;background:#07c160;color:white;padding:10px 16px}
 </style></body></html>
