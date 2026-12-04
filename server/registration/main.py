@@ -12,6 +12,22 @@ DATA = Path(os.environ.get('DATA_DIR','/data')); DATA.mkdir(parents=True,exist_o
 DB = DATA/'registration.sqlite3'
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
+def admin_keys():
+    # Owner is always first; duplicate/empty codes must not create another identity.
+    raw=[os.environ.get('ADMIN_CODE',''),*re.split(r'[,\n]',os.environ.get('ADMIN_CODES',''))]
+    return list(dict.fromkeys(k.strip() for k in raw if k.strip()))
+
+def reviewer_ids(): return list(range(2,min(len(admin_keys()),4)+1))
+
+def assign_pending(c):
+    ids=reviewer_ids()
+    if not ids:return
+    # Preserve assigned tasks and balance total assigned work, including finished tasks.
+    loads={i:c.execute('SELECT count(*) FROM applications WHERE reviewer=?',(i,)).fetchone()[0] for i in ids}
+    rows=c.execute("SELECT id FROM applications WHERE status='pending' AND (reviewer IS NULL OR reviewer NOT IN ("+','.join('?' for _ in ids)+")) ORDER BY created,id",ids).fetchall()
+    for row in rows:
+        i=min(ids,key=lambda v:(loads[v],v));c.execute('UPDATE applications SET reviewer=? WHERE id=?',(i,row['id']));loads[i]+=1
+
 @contextmanager
 def db():
     c=sqlite3.connect(DB,timeout=20); c.row_factory=sqlite3.Row
@@ -25,6 +41,8 @@ with db() as c:
     columns={r['name'] for r in c.execute('PRAGMA table_info(applications)')}
     if 'image2' not in columns: c.execute('ALTER TABLE applications ADD COLUMN image2 BLOB')
     if 'mime2' not in columns: c.execute('ALTER TABLE applications ADD COLUMN mime2 TEXT')
+    if 'reviewer' not in columns: c.execute('ALTER TABLE applications ADD COLUMN reviewer INTEGER')
+    assign_pending(c)
 
 @app.middleware('http')
 async def guard(request,call_next):
@@ -36,8 +54,11 @@ async def guard(request,call_next):
 
 def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def auth(req):
-    keys=[os.environ.get('ADMIN_CODE',''),*re.split(r'[,\n]',os.environ.get('ADMIN_CODES',''))]; value=req.headers.get('x-admin-code','')
-    if not value or not any(hmac.compare_digest(digest(key.strip()),digest(value)) for key in keys if key.strip()): raise HTTPException(401,'管理密钥错误')
+    value=req.headers.get('x-admin-code','')
+    if value:
+        for i,k in enumerate(admin_keys(),1):
+            if hmac.compare_digest(digest(k),digest(value)):return i
+    raise HTTPException(401,'管理密钥错误')
 def counts(c):
     return dict(c.execute("SELECT count(*) total,coalesce(sum(status='approved'),0) approved FROM applications").fetchone())
 def state(c):
@@ -52,7 +73,7 @@ def page(): return FileResponse(Path(__file__).with_name('index.html'))
 @app.get('/health')
 def health():
     with db() as c: c.execute('SELECT 1').fetchone()
-    return {'ok':True,'configured':bool(os.environ.get('ADMIN_CODE') and os.environ.get('GROUP_NUMBER'))}
+    return {'ok':True,'configured':bool(os.environ.get('ADMIN_CODE') and os.environ.get('GROUP_NUMBER')),'reviewers':len(reviewer_ids())}
 @app.get('/api/state')
 def get_state():
     with db() as c:return state(c)
@@ -70,6 +91,7 @@ async def apply(image:UploadFile=File(...)):
         if c.execute('SELECT coalesce(sum(length(image)+coalesce(length(image2),0)),0) FROM applications').fetchone()[0]+len(raw)>380*1024*1024:raise HTTPException(409,'报名材料存储已满，请联系管理员')
         rate(c,'apply-global',90);token=secrets.token_hex(32);id=secrets.token_hex(16)
         c.execute('INSERT INTO applications(id,token_hash,nickname,image,mime,created) VALUES(?,?,?,?,?,?)',(id,digest(token),'',raw,mime,int(now*1000)))
+        assign_pending(c)
         return {'token':token,'status':'pending','id':id}
 @app.get('/api/status')
 def lookup(req:Request):
@@ -83,23 +105,30 @@ def lookup(req:Request):
         return result
 @app.get('/api/admin/list')
 def list_applications(req:Request):
-    auth(req)
-    with db() as c:return {'rows':[dict(r) for r in c.execute('SELECT id,nickname,status,created,image2 IS NOT NULL AS hasSecond FROM applications ORDER BY created DESC')],**counts(c)}
+    admin=auth(req)
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE');assign_pending(c)
+        sql='SELECT id,nickname,status,created,reviewer,image2 IS NOT NULL AS hasSecond FROM applications'
+        rows=[dict(r) for r in c.execute(sql+('' if admin==1 else ' WHERE reviewer=?')+' ORDER BY created DESC',() if admin==1 else (admin,))]
+        return {'rows':rows,'admin':admin,'canReview':admin in reviewer_ids(),'pending':sum(r['status']=='pending' for r in rows),**counts(c)}
 @app.get('/api/admin/image/{id}')
 def view_image(id:str,req:Request,part:int=1):
-    auth(req)
+    admin=auth(req)
     if part not in (1,2):raise HTTPException(400,'无效图片编号')
     with db() as c:
+        if admin!=1 and not c.execute('SELECT 1 FROM applications WHERE id=? AND reviewer=?',(id,admin)).fetchone():raise HTTPException(404,'没有找到分配给你的申请')
         row=c.execute('SELECT image,mime FROM applications WHERE id=?',(id,)).fetchone()
         if part==2:row=c.execute('SELECT image2 AS image,mime2 AS mime FROM applications WHERE id=?',(id,)).fetchone()
         if not row or row['image'] is None:raise HTTPException(404,'图片不存在')
         return Response(row['image'],media_type=row['mime'],headers={'Content-Security-Policy':"default-src 'none'"})
 @app.post('/api/admin/review')
 async def review(req:Request):
-    auth(req);p=await req.json();id=p.get('id','');status=p.get('status','')
+    admin=auth(req)
+    if admin not in reviewer_ids():raise HTTPException(403,'该账号仅可查看审核进度')
+    p=await req.json();id=p.get('id','');status=p.get('status','')
     if status not in ('approved','rejected') or not re.fullmatch('[a-f0-9]{32}',id):raise HTTPException(400,'无效审核')
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        r=c.execute("UPDATE applications SET status=?,reviewed=? WHERE id=? AND status='pending'",(status,int(time.time()*1000),id))
+        r=c.execute("UPDATE applications SET status=?,reviewed=? WHERE id=? AND status='pending' AND reviewer=?",(status,int(time.time()*1000),id,admin))
         if not r.rowcount:raise HTTPException(409,'记录已审核或不存在')
         return {'ok':True}
