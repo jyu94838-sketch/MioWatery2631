@@ -38,6 +38,29 @@ Deno.serve(async (req: Request) => {
       QQ_UNVERIFIED_WRITES_ENABLED:"0"
     });
     const result = await response.json();
+    // The normal catalog search can legitimately return an empty list. Try the
+    // provider's documented public metadata match endpoint once, only after a
+    // valid signed-in session and never on an authorization/rate-limit error.
+    if (path === "/search" && response.ok && result.code === 200 &&
+        Array.isArray(result.items) && result.items.length === 0 &&
+        (!url.searchParams.get("type") || url.searchParams.get("type") === "song")) {
+      const env = {QQ_SESSION_SECRET:secret, QQ_PLAYBACK_HINTS_ENABLED:"0",
+        QQ_PLAYBACK_FALLBACK_ENABLED:"0", QQ_UNVERIFIED_WRITES_ENABLED:"0"};
+      const validation = await handleRequest(new Request("https://music-adapter.invalid/login/status",{
+        headers:{"X-QQ-Session":token}
+      }),env);
+      if (!validation.ok || !(await validation.json()).data?.profile)
+        return reply(req,{detail:"not_logged_in"},401);
+      const matchUrl = new URL("https://music-adapter.invalid/search/match");
+      matchUrl.searchParams.set("keyword",url.searchParams.get("keyword") || "");
+      const match = await handleRequest(new Request(matchUrl),env);
+      if (match.ok) {
+        const data = await match.json();
+        const items = data?.data?.song?.itemlist;
+        if (data.code === 200 && Array.isArray(items) && items.length)
+          return reply(req,{...result,items:items.slice(0,20),total:items.length,more:false,source:"catalog-match"},200);
+      }
+    }
     return reply(req,result,response.status);
   } catch (error) {
     console.error("hybrid music request failed", error instanceof Error ? error.name : "unknown");
