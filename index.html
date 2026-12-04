@@ -8710,8 +8710,33 @@ function msQQChecking(){return !qqCustomMode()&&!msM().qqSignedOut&&(MS.qqAutoBu
 function msQQLoginBanner(home=false){if(msQQChecking()){if(home&&qqManagedKey())return '';return '<div class="ms-e">正在恢复音乐连接…</div>'}if(MS.qqAutoError&&!msM().qqSignedOut&&!qqCustomMode())return `<div class="ms-e">${esc(MS.qqAutoError)}<br><button class="ms-retry" data-ms-qqset>重新连接</button></div>`;if(!qqOn()||qqCfg().managed&&MS.qqConnected!==true)return `<div class="ms-e">QQ 音乐 · 使用自己的账号扫码登录<br><button class="ms-retry" data-ms-qqset>扫码登录 QQ 音乐</button></div>`;return ''}
 const qqBase=()=>String(qqCfg().base||'').replace(/\/+$/,'');
 function qqPlaybackURL(value,base){if(!value)return'';try{const v=String(value);const u=new URL(v.startsWith('/api/music/')?base+v:v,base+'/');if(!/^https?:$/.test(u.protocol)||u.username||u.password)return'';if(location.protocol==='https:'&&u.protocol!=='https:')return'';return u.href}catch(_){return''}}
+const QQ_HYBRID_QR='https://mio-music-hybrid-qr-production.up.railway.app',QQ_HYBRID_SB='https://lohjfclhmscxjdyvsmot.supabase.co/functions/v1/mio-music-hybrid',QQ_HYBRID_PUBLIC="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxvaGpmY2xobXNjeGpkeXZzbW90Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzMDM1NTEsImV4cCI6MjEwOTg3OTU1MX0.dMIr9qVmjy802-dTjpD3Bm8-nB1yAhp1sII1B4ERA9A";
+const qqHybridMode=()=>!qqCustomMode()&&msM().qqHybrid===true;
+const qqHybridStorage=()=> 'mio-qq-session-v1:'+String(S.activeUserProfile||'default');
+let qqHybridPending=null;
+function qqHybridToken(){try{const o=JSON.parse(localStorage.getItem(qqHybridStorage())||'null');return o&&o.device===qqManagedKey()&&typeof o.token==='string'?o.token:''}catch(_){return''}}
+function qqHybridSave(token){try{if(token)localStorage.setItem(qqHybridStorage(),JSON.stringify({device:qqManagedKey(),token}));else localStorage.removeItem(qqHybridStorage())}catch(_){}}
+async function qqHybridFetch(base,path,headers,method='GET'){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),25000);try{const r=await fetch(base+path,{method,headers,credentials:'omit',cache:'no-store',signal:ctl.signal});const j=await r.json().catch(()=>({}));if(!r.ok){const e=Error(r.status===401?'音乐登录已失效，请重新扫码':typeof j.detail==='string'?j.detail:'音乐接口请求失败（'+r.status+'）');e.status=r.status;e.detail=j.detail;throw e}return j}finally{clearTimeout(tm)}}
+const qhQr=path=>qqHybridFetch(QQ_HYBRID_QR,'/managed'+path,{'X-Access-Key':qqManagedKey()});
+const qhSb=(path,method='GET')=>qqHybridFetch(QQ_HYBRID_SB,path,{Authorization:'Bearer '+QQ_HYBRID_PUBLIC,apikey:QQ_HYBRID_PUBLIC,'X-QQ-Session':qqHybridToken()},method);
+function qhSong(s){const album=s.album||{},mid=s.mid||s.songmid||s.songMid||'',artist=Array.isArray(s.singer)?s.singer.map(x=>x.name||x.title||'').join('、'):String(s.singer||s.artist||'');return {mid,title:s.title||s.name||s.songname||'',artist,album:album.name||album.title||'',art:album.mid?'https://y.gtimg.cn/music/photo_new/T002R300x300M000'+album.mid+'.jpg':'',duration:s.interval||0,mediaMid:s.file?.media_mid||'',type:s.type||0,vip:false}}
+function qhSecureAudio(raw){try{const u=new URL(raw);if(u.protocol==='http:'&&u.hostname.endsWith('.stream.qqmusic.qq.com')&&!u.username&&!u.password&&!u.port)u.protocol='https:';return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch(_){return''}}
+async function qqHybridApi(path,body){
+ const [op,query='']=path.split('?'),p=new URLSearchParams(query),token=qqHybridToken();
+ if(op==='status'){if(!token)return {connected:false};const r=await qhSb('/login/status');if(!r.data?.profile){if(qqHybridToken()===token)qqHybridSave('');return {connected:false}}try{const k=qqHybridStorage()+':refresh',last=Number(localStorage.getItem(k)||0);if(Date.now()-last>21600000&&qqHybridToken()===token){localStorage.setItem(k,String(Date.now()));const fresh=await qhSb('/login/refresh','POST');if(fresh.data?.token&&qqHybridToken()===token)qqHybridSave(fresh.data.token)}}catch(_){}return {connected:true}}
+ if(op==='login/start'){const r=await qhQr('/login/qr/key?channel=qqmusic');const k=r.data?.unikey;if(!k)throw Error('二维码获取失败');const next={key:k,scope:qqHybridStorage(),device:qqManagedKey()};qqHybridPending=next;const q=await qhQr('/login/qr/create?key='+encodeURIComponent(k));const qr=q.data?.qrimg;if(!qr||qqHybridPending!==next||next.scope!==qqHybridStorage()||next.device!==qqManagedKey())throw Error('二维码生成失败');return {qr}}
+ if(op==='login/status'){const next=qqHybridPending;if(!next||next.scope!==qqHybridStorage()||next.device!==qqManagedKey())return {state:'error'};const r=await qhQr('/login/qr/check?key='+encodeURIComponent(next.key));if(qqHybridPending!==next||next.scope!==qqHybridStorage()||next.device!==qqManagedKey())return {state:'error'};if(r.code===803){const m=String(r.cookie||'').match(/(?:^|;\\s*)qqmusic_session=([^;]+)/);if(!m)throw Error('未获取登录会话');qqHybridSave(m[1]);qqHybridPending=null;const verified=await qhSb('/login/status');if(next.scope!==qqHybridStorage()||next.device!==qqManagedKey())return {state:'error'};if(!verified.data?.profile){qqHybridSave('');throw Error('新会话验证失败')}return {state:'connected'}}return {state:r.code===800?'error':'waiting'}}
+ if(op==='logout'){qqHybridSave('');qqHybridPending=null;return {ok:true}}
+ if(!token)throw Error('请先扫码登录 QQ 音乐');
+ if(op==='search'){const q=String(p.get('q')||'').slice(0,60),r=await qhSb('/search?keyword='+encodeURIComponent(q)+'&type=song&limit=20');return {songs:(r.items||[]).map(qhSong).filter(s=>s.mid)}}
+ if(op==='song'){const mid=String(body?.mid||'');if(!/^[A-Za-z0-9]{1,64}$/.test(mid))throw Error('歌曲编号无效');const r=await qhSb('/getMusicPlay/'+encodeURIComponent(mid)+'?quality=128'),item=r.data?.playUrl?.[mid];const direct=item&&!item.error?qhSecureAudio(item.url):'';if(!direct)throw Error('QQ 音乐暂未提供可播放音源');return {direct}}
+ if(op==='lyric'){const r=await qhSb('/getLyric?songmid='+encodeURIComponent(p.get('mid')||'')+'&trans=1');return {lrc:typeof r.response?.lyric==='string'?r.response.lyric:'',trans:typeof r.response?.trans==='string'?r.response.trans:''}}
+ if(op==='playlists'){const r=await qhSb('/user/playlist');const rows=Array.isArray(r.playlist)?r.playlist:[];const list=rows.filter(x=>x.tid&&Number(x.dirId??x.dirid)>0).map(x=>({id:String(x.tid),title:x.dissname||x.name||'歌单',songnum:Number(x.song_cnt??x.songnum??x.song_num)||1,cover:x.diss_cover||x.picurl||''}));return {playlists:[{id:'liked',title:'我喜欢',songnum:1,cover:''},...list]}}
+ if(op==='playlist'){const id=p.get('id')||'',num=30,offset=(Math.max(1,Number(p.get('page'))||1)-1)*num;const route=id==='liked'?'/user/liked-songs':'/user/playlist-detail?tid='+encodeURIComponent(id);const r=await qhSb(route+(route.includes('?')?'&':'?')+'offset='+offset+'&limit='+num);return {songs:(r.songs||[]).map(qhSong).filter(s=>s.mid),hasMore:!!r.more,total:Number(r.total)||0}}
+ throw Error('暂不支持该音乐操作')
+}
 async function qqApi(path,body){
- const c=qqCfg();if(!c.base||!c.key)throw new Error(qqCustomMode()?'请检查原有后端地址与访问密钥':'还没有连接 QQ 音乐');
+ const c=qqCfg();if(c.managed&&qqHybridMode()&&c.key)return qqHybridApi(path,body);if(!c.base||!c.key)throw new Error(qqCustomMode()?'请检查原有后端地址与访问密钥':'还没有连接 QQ 音乐');
  if(location.protocol==='https:'&&!c.base.startsWith('https://'))throw new Error('当前网页为 HTTPS，旧后端也需要 HTTPS 地址');
  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),25000);
  try{
@@ -8750,7 +8775,7 @@ async function msAutoQQ(force=false){
 }
 const msQQ=s=>({id:'qq'+s.mid,mid:s.mid,title:s.title,artist:s.artist,album:s.album||'',art:s.art||'',duration:s.duration||0,src:'qq',mediaMid:s.mediaMid||'',type:s.type||0,vip:!!s.vip});
 const qqPageCache=new Map(),qqPageJobs=new Map();let qqCacheEpoch=0;
-const qqScope=()=>{const c=qqCfg();return [S.activeUserProfile,c.base,c.key,qqCacheEpoch].join('|')};
+const qqScope=()=>{const c=qqCfg();return [S.activeUserProfile,c.base,c.key,qqHybridMode()?'hybrid':'legacy',qqCacheEpoch].join('|')};
 function qqClearPages(){qqCacheEpoch++;qqPageCache.clear();qqPageJobs.clear()}
 async function qqPlaylistPage(id,page=1){
  const scope=qqScope(),key=scope+'|'+id+'|'+page,cached=qqPageCache.get(key);if(cached&&Date.now()-cached.ts<180000)return cached.value;if(qqPageJobs.has(key))return qqPageJobs.get(key);
@@ -8846,12 +8871,14 @@ async function msQQLogout(){
  if(scope!==qqScope()||qqLogoutBusy)return;qqLogoutBusy=true;
  try{if(cfg.managed)await qqApi('logout',{});if(scope!==qqScope())return;qqClearPages();msM().qqSignedOut=true;msM().disc=null;MS.qqConnected=false;MS.qqAutoAttempted=true;MS.qqAutoError='';MS.discErr='';MS.qqSongs=[];MS.sub=null;MS.qqQueueJob=null;MS.qqPlayTicket=(MS.qqPlayTicket||0)+1;MS.sid++;MS.results=[];MS.loading=0;MS.err='';if(MS.cur?.src==='qq'){MSA.pause();MSA.removeAttribute('src');MSA.load();MS.cur=null;MS.queue=[];MS.playing=false}save();msRender();toast(cfg.managed?'已退出 QQ 音乐账号':'已断开本机连接')}catch(e){toast(e.message||'退出失败，请重试')}finally{qqLogoutBusy=false}
 }
+function msQQUseHybrid(enabled){if(!confirm(enabled?'切换到 Supabase 播放新版？需要重新扫码一次，原有连接仍可切回。':'切回原有音乐后端？'))return;qqClearPages();msM().qqHybrid=enabled;msM().qqMode='managed';msM().qqSignedOut=false;msM().disc=null;MS.discErr='';MS.qqConnected=false;MS.qqAutoAttempted=false;MS.qqAutoError='';MS.qqSongs=[];MS.sub=null;MS.sid++;MS.results=[];if(MS.cur?.src==='qq'){MSA.pause();MSA.removeAttribute('src');MSA.load();MS.cur=null;MS.queue=[];MS.playing=false}save();msRender();msAutoQQ(true)}
 function msQQSetup(){
   if(msQQChecking()&&qqManagedKey())return toast('正在恢复 QQ 音乐连接，请稍候');
   if(MS.qqAutoError&&!qqCustomMode()&&!msM().qqSignedOut)return msAutoQQ(true);
   if(qqCustomMode())return msSheetW([{label:'当前：原有自定义后端'},{label:'测试原有后端',run:()=>msQQTest(true)},{label:'使用原有后端扫码登录',run:msQQLogin},{label:'修改后端地址与密钥',run:msQQAsk},{label:'切换到内置扫码服务（保留原配置）',run:msQQUseManaged},{label:'取消'}]);
-  if(!qqOn()||MS.qqConnected!==true)return msSheetW([{label:'内置服务扫码登录 QQ 音乐',run:()=>msAutoQQ(true)},{label:'使用原有自定义后端',run:msQQUseCustom},{label:'取消'}]);
+  if(!qqOn()||MS.qqConnected!==true)return msSheetW([{label:qqHybridMode()?'切回原有音乐服务':'启用 Supabase 播放新版',run:()=>msQQUseHybrid(!qqHybridMode())},{label:'内置服务扫码登录 QQ 音乐',run:()=>msAutoQQ(true)},{label:'使用原有自定义后端',run:msQQUseCustom},{label:'取消'}]);
   msSheetW([
+    {label:qqHybridMode()?'切回原有音乐服务':'启用 Supabase 播放新版',run:()=>msQQUseHybrid(!qqHybridMode())},
     {label:'测试连接',run:()=>msQQTest()},
     {label:'扫码登录 QQ 音乐',run:msQQLogin},
     {label:'使用原有自定义后端',run:msQQUseCustom},
@@ -8975,7 +9002,7 @@ async function msPlay(list,i){
    if(!MS.unlocked){MS.unlocked=1;MS.unlocking=true;unlocked=true;MSA.src=MS_SILENT;MSA.play().catch(()=>{})}
    msLoadLyric(t,job);const r=await qqApi('song',{mid:t.mid,mediaMid:t.mediaMid||'',type:t.type||0});
    if(!valid())return;
-   const base=qqBase(),proxy=qqPlaybackURL(r.url,base),direct=qqPlaybackURL(r.direct,base);MS.alt={id:t.id,proxy,tried:!direct};url=direct||proxy;
+   const base=qqBase(),proxy=qqPlaybackURL(r.url,base),direct=qqPlaybackURL(r.direct,base);MS.alt={id:t.id,proxy,tried:!direct||!proxy};url=direct||proxy;
   }
  }catch(e){if(valid()){MS.unlocking=false;MS.playLoading=false;MS.playError=e.message||'音源请求失败';MSA.pause();msRender()}return}
  if(!valid())return;
