@@ -21,7 +21,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "GET" && path === "/health") {
     return reply(req,{ok:true, mode:"hybrid-staging", configured:!!secret, ready:false});
   }
-  const allowedRead = ["/login/status","/search","/getLyric","/user/playlist","/user/playlist-detail"].includes(path)
+  const allowedRead = ["/login/status","/search","/getLyric","/user/playlist","/user/playlist-detail","/user/liked-songs"].includes(path)
     || /^\/getMusicPlay\/[A-Za-z0-9]{1,64}$/.test(path);
   if (!(req.method === "GET" && allowedRead) && !(req.method === "POST" && path === "/login/refresh")) return reply(req,{detail:"Not found"},404);
   if (!secret) return reply(req,{detail:"Hybrid music session configuration pending"},503);
