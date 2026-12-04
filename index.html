@@ -4183,7 +4183,7 @@ function rpsTxSheet(){const cur=S.rolePhoneLockText==='dark'?'dark':'light';iosS
 function rpsHomeBind(p){
  $$('[data-rps-img]').forEach(e=>e.onclick=()=>{const i=+e.dataset.rpsImg,st=rolePhoneStore(p.id);if(!(st.wgImgs||[])[i])return rpsWgPick(p.id,i);iosSheet({items:[{label:'更换图片',run:()=>rpsWgPick(p.id,i)},{label:'移除图片',red:1,run:()=>{st.wgImgs[i]='';save();rolePhoneRender()}}]})});
  const c=$('[data-rps-contacts]');if(c)c.onclick=()=>{rolePhonePersonaId='';rolePhoneActiveApp='';rolePhoneRender()};
- const s=$('[data-rps-settings]');if(s)s.onclick=()=>iosSheet({title:'设置',items:[{label:'更换主屏幕壁纸',run:()=>rpsWpSheet('home',p.id)},{label:'更换锁屏壁纸',run:()=>rpsWpSheet('lock')},{label:'锁屏消息文字颜色',run:()=>rpsTxSheet()},{label:'一键生成全部内容',run:()=>rolePhoneGenerateAll(p.id)}]})}
+ const s=$('[data-rps-settings]');if(s)s.onclick=()=>iosSheet({title:'设置',items:[{label:'更换主屏幕壁纸',run:()=>rpsWpSheet('home',p.id)},{label:'更换锁屏壁纸',run:()=>rpsWpSheet('lock')},{label:'锁屏消息文字颜色',run:()=>rpsTxSheet()},{label:'一键生成全部内容',run:()=>rolePhoneGenerateAll(p.id)},{label:'退出角色手机 · 返回我的桌面',run:()=>{rolePhonePersonaId='';rolePhoneActiveApp='';rolePhoneChat='';rolePhoneNote=-1;rolePhoneSfDetail=null;rolePhoneSfCol.clear();stack=['home'];go('home',false)}}]})}
 if(!window.__rpsTick)window.__rpsTick=setInterval(()=>{const n=rpsNow();['rps-t','rpl-t'].forEach(i=>{const e=document.getElementById(i);if(e)e.textContent=n.t});const h=document.getElementById('rps-h'),m=document.getElementById('rps-m');if(h)h.setAttribute('transform','rotate('+n.h+' 50 50)');if(m)m.setAttribute('transform','rotate('+n.m+' 50 50)')},10000);
 function rolePhoneRender(){
  const root=$('#rp-body');if(!root)return;{const v=$('#v-rolephones');if(v)v.classList.toggle('rpk',!rolePhoneActiveApp||!['message','monologue','notes','phone','music','twitter','shop','safari'].includes(rolePhoneActiveApp))}
@@ -4558,7 +4558,7 @@ async function rpShGen(id,quiet){
 /* ===== Safari app ===== */
 RPS_IC.safari={l:'Safari',g:'#fff',h:RPS_SAFARI};
 ROLE_PHONE_APPS.push({id:'safari',name:'Safari',icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>',desc:'收藏、私密浏览与浏览记录'});
-let rolePhoneSfTab=2;const rolePhoneSfCol=new Set();
+let rolePhoneSfTab=2,rolePhoneSfDetail=null,rolePhoneSfScroll=0;const rolePhoneSfCol=new Set(),rolePhoneSfJobs=new Map();
 const SF_LANG_RULE='语言规则：先判断角色的母语或日常语言。如果不是简体中文（英语、日语、韩语、法语等），每条的 title（页面标题或搜索词）和网址里的关键词都用该外语写，并加 titleTr（title 的简体中文翻译）；如果是中文角色，不要写 titleTr。';
 const SFI={
  bk:'<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M14 8.5C12 6.8 8.6 6.2 4.5 6.5v14c4.1-.3 7.5.3 9.5 2 2-1.7 5.4-2.3 9.5-2v-14c-4.1-.3-7.5.3-9.5 2Z"/><path d="M14 8.5v14"/></svg>',
@@ -4583,7 +4583,7 @@ function sfNorm(d,base){
  const mk=(a,def)=>A(a).map((x,i)=>{const o=x&&typeof x==='object'?x:{title:String(x||'')};
   const url=String(o.url||'').trim().replace(/^https?:\/\//,'').replace(/^www\./,''),ago=Math.max(1,Math.round(+o.ago)||(i+1)*def);
   const sch=o.kind==='search'||(/^(google|bing|baidu|duckduckgo|yahoo)\./.test(url)&&/[?&](q|wd|query|p)=/.test(url));
-  return{title:String(o.title||o.query||'').trim(),titleTr:String(o.titleTr||'').trim(),url,kind:sch?'search':'page',t:typeof o.t==='number'&&o.t>1e11?o.t:base-ago*6e4}}).filter(x=>x.title).sort((a,b)=>b.t-a.t);
+  return{title:String(o.title||o.query||'').trim(),titleTr:String(o.titleTr||'').trim(),url,kind:sch?'search':'page',content:String(o.content||o.body||o.text||'').trim(),contentTr:String(o.contentTr||o.bodyTr||'').trim(),t:typeof o.t==='number'&&o.t>1e11?o.t:base-ago*6e4}}).filter(x=>x.title).sort((a,b)=>b.t-a.t);
  return{bookmarks:mk(d&&d.bookmarks,1440),private:mk(d&&d.private,2880),history:mk(d&&d.history,180)};
 }
 function sfGroup(t){
@@ -4592,14 +4592,37 @@ function sfGroup(t){
  if(df===1)return '昨天';
  return (d.getMonth()+1)+'月'+d.getDate()+'日 星期'+'日一二三四五六'[d.getDay()];
 }
+const sfKey=x=>JSON.stringify([x.t,x.title,x.url]);
+const sfLists=['bookmarks','private','history'];
+const sfJobKey=(pid,tab,x)=>JSON.stringify([pid,tab,sfKey(x)]);
+async function sfReadFull(pid,tab,key){
+ const p=P(pid),owner=S.activeUserProfile,st=rolePhoneStore(pid),stamp=st.generatedAt||0;
+ if(!p||p.boundUser!==owner)return;
+ const n=sfNorm(st.apps.safari,stamp||Date.now()),item=n[sfLists[tab]].find(x=>sfKey(x)===key);if(!item||item.content)return;
+ const job=sfJobKey(pid,tab,item);if(rolePhoneSfJobs.has(job))return;
+ rolePhoneSfJobs.set(job,true);const visible=()=>S.activeUserProfile===owner&&rolePhonePersonaId===pid&&rolePhoneActiveApp==='safari'&&rolePhoneSfDetail?.key===key&&rolePhoneSfDetail?.tab===tab;
+ if(visible())rolePhoneRender();
+ try{
+  const sys=rolePhonePrompt(p)+'\n你正在撰写角色手机中一条虚构 Safari 记录对应的完整网页正文或搜索结果。根据记录标题及网址文本写一页自然、完整且具体的模拟内容，纯虚构，不访问真实网站，不编造为真实新闻事实，不生成露骨、违法或涉及未成年人的亲密内容。搜索记录写成数个具体的模拟搜索结果及简介，普通网页写成数段正文或实用条目。若角色使用外语，正文用角色日常语言，并提供简体中文翻译；中文正文不必翻译。只输出 JSON：{"content":"完整正文","contentTr":"中文翻译或空字符串"}。';
+  const raw=rolePhoneParse(await ask([{role:'system',content:sys},{role:'user',content:JSON.stringify({title:item.title,titleTr:item.titleTr,url:item.url,kind:item.kind})}],null,{max_tokens:1800},rolePhoneConfig()));
+  const content=String(typeof raw==='string'?raw:raw?.content||'').trim();if(!content)throw Error('没有返回正文');
+  if(S.activeUserProfile!==owner||!P(pid)||st.generatedAt!==stamp&&stamp!==0)return;
+  const latest=sfNorm(st.apps.safari,stamp||Date.now()),row=latest[sfLists[tab]].find(x=>sfKey(x)===key);if(!row)return;
+  row.content=content;row.contentTr=String(raw?.contentTr||'').trim();st.apps.safari=latest;save();
+ }catch(e){if(visible())toast('正文生成失败：'+e.message,4500)}
+ finally{rolePhoneSfJobs.delete(job);if(visible())rolePhoneRender()}
+}
 function rpSafari(data){
  const tab=rolePhoneSfTab,ok=data&&typeof data==='object'&&!Array.isArray(data)&&(Array.isArray(data.history)||Array.isArray(data.bookmarks)||Array.isArray(data.private));
  const st=rolePhoneStore(rolePhonePersonaId),dk=tab===1;
  const ttl=['收藏夹','私密浏览','历史记录'][tab];
  const top=`<div class="sf-top"><button class="sf-gen" data-sf-gen>${SFI.dt}</button><b>${ttl}</b><button class="sf-done" data-rp-home>完成</button></div><div class="sf-seg">${[['bk',0],['pv',1],['hs',2]].map(([k,i])=>`<button data-sf-tab="${i}" class="${i===tab?'on':''}">${SFI[k]}</button>`).join('')}</div>`;
  if(!ok)return `<div class="sf${dk?' dk':''}">${top}<div class="sf-sc"><div class="sf-e">${SFI.em}这个角色还没有 Safari 内容<br>点左上角「···」生成收藏、私密浏览和浏览记录</div></div></div>`;
- const n=sfNorm(data,st.generatedAt||Date.now()),list=[n.bookmarks,n.private,n.history][tab];
- const row=x=>`<div class="sf-r">${sfFav(x)}<div class="sf-t"><b>${esc(x.title)}</b>${x.titleTr?`<em>${esc(x.titleTr)}</em>`:''}${x.url?`<small>${esc(x.url)}</small>`:''}</div></div>`;
+ if(!st.generatedAt)st.generatedAt=Date.now();
+ const n=sfNorm(data,st.generatedAt),list=[n.bookmarks,n.private,n.history][tab];
+ const detail=rolePhoneSfDetail?.tab===tab?list.find(x=>sfKey(x)===rolePhoneSfDetail.key):null;
+ if(detail){const pending=rolePhoneSfJobs.has(sfJobKey(rolePhonePersonaId,tab,detail));return `<div class="sf${dk?' dk':''}"><div class="sf-top"><button class="sf-done" data-sf-back>‹ 返回</button><b>网页详情</b><button class="sf-done" data-rp-home>完成</button></div><div class="sf-sc sf-article"><div class="sf-article-url">${esc(detail.url||'Safari')}</div><h1>${esc(detail.title)}</h1>${detail.titleTr?`<p class="sf-article-tr">${esc(detail.titleTr)}</p>`:''}<p class="sf-article-note">角色手机 · AI 模拟网页，不跳转真实网站</p>${detail.content?`<div class="sf-article-body">${esc(detail.content)}</div>${detail.contentTr?`<div class="sf-article-tr"><b>中文翻译</b><div>${esc(detail.contentTr)}</div></div>`:''}`:`<div class="sf-e">${pending?'正在读取模拟网页正文…':'还没有保存正文，可生成完整内容。'}<br>${pending?'':'<button class="sf-read" data-sf-read>生成正文（调用副 API）</button>'}</div>`}</div></div>`;}
+ const row=x=>`<button type="button" class="sf-r sf-click" data-sf-open="${list.indexOf(x)}">${sfFav(x)}<div class="sf-t"><b>${esc(x.title)}</b>${x.titleTr?`<em>${esc(x.titleTr)}</em>`:''}${x.url?`<small>${esc(x.url)}</small>`:''}</div>${rpSvg('chr')}</button>`;
  const grp=(label,items)=>{const key=tab+'|'+label,c=rolePhoneSfCol.has(key);return `<div class="sf-h${c?' c':''}" data-sf-col="${esc(key)}"><b>${esc(label)}</b>${SFI.ch}</div>${c?'':`<div class="sf-gp">${items.map(row).join('')}</div>`}`};
  let body='';
  if(!list.length)body=`<div class="sf-e">${SFI.em}这里还没有内容</div>`;
@@ -4616,12 +4639,15 @@ async function rpSfGen(id,quiet){
   const d=rolePhoneParse(await ask([{role:'system',content:sys},{role:'user',content:'为 '+p.name+' 生成 Safari 数据。'}],null,{max_tokens:6000},rolePhoneConfig()));
   if(!d||typeof d!=='object'||(!Array.isArray(d.history)&&!Array.isArray(d.bookmarks)&&!Array.isArray(d.private)))throw new Error('返回内容不是有效 JSON');
   const n=sfNorm(d,Date.now());if(!n.history.length&&!n.bookmarks.length&&!n.private.length)throw new Error('内容为空');
-  st.apps.safari=n;st.generatedAt=Date.now();save();rolePhoneSfCol.clear();rolePhoneRender();if(!quiet)toast('✓ 「Safari」已生成');
+  st.apps.safari=n;st.generatedAt=Date.now();save();rolePhoneSfCol.clear();rolePhoneSfDetail=null;rolePhoneRender();if(!quiet)toast('✓ 「Safari」已生成');
  }catch(e){toast('生成失败：'+e.message,4500)}
  finally{const e2=$('#rp-body .sf');if(e2)e2.classList.remove('busy')}
 }
 function rolePhoneBind(){
- $$('#rp-body [data-sf-tab]').forEach(e=>e.onclick=()=>{rolePhoneSfTab=+e.dataset.sfTab;rolePhoneRender()});
+ $('#rp-body [data-sf-tab]').forEach(e=>e.onclick=()=>{rolePhoneSfTab=+e.dataset.sfTab;rolePhoneSfDetail=null;rolePhoneRender()});
+ $('#rp-body [data-sf-open]').forEach(e=>e.onclick=()=>{const st=rolePhoneStore(rolePhonePersonaId),n=sfNorm(st.apps.safari,st.generatedAt||Date.now()),item=n[sfLists[rolePhoneSfTab]][+e.dataset.sfOpen];if(!item)return;rolePhoneSfScroll=$('#rp-body .sf-sc')?.scrollTop||0;rolePhoneSfDetail={tab:rolePhoneSfTab,key:sfKey(item)};rolePhoneRender();if(!item.content)sfReadFull(rolePhonePersonaId,rolePhoneSfTab,sfKey(item))});
+ $('#rp-body [data-sf-back]').forEach(e=>e.onclick=()=>{rolePhoneSfDetail=null;rolePhoneRender();const sc=$('#rp-body .sf-sc');if(sc)sc.scrollTop=rolePhoneSfScroll});
+ $('#rp-body [data-sf-read]').forEach(e=>e.onclick=()=>{if(rolePhoneSfDetail)sfReadFull(rolePhonePersonaId,rolePhoneSfDetail.tab,rolePhoneSfDetail.key)});
  $$('#rp-body [data-sf-col]').forEach(e=>e.onclick=()=>{const k=e.dataset.sfCol,sc=$('#rp-body .sf-sc'),y=sc?sc.scrollTop:0;rolePhoneSfCol.has(k)?rolePhoneSfCol.delete(k):rolePhoneSfCol.add(k);rolePhoneRender();const s2=$('#rp-body .sf-sc');if(s2)s2.scrollTop=y});
  $$('#rp-body [data-sf-gen]').forEach(e=>e.onclick=()=>rpSfGen(rolePhonePersonaId));
  $$('#rp-body [data-sh-tab]').forEach(e=>e.onclick=()=>{rolePhoneShTab=+e.dataset.shTab;rolePhoneShItem='';rolePhoneRender()});
@@ -4640,7 +4666,7 @@ function rolePhoneBind(){
  $$('#rp-body [data-ph-f]').forEach(e=>e.onclick=()=>{rolePhonePhFilter=+e.dataset.phF;rolePhoneRender()});
  $$('#rp-body [data-mu-tab]').forEach(e=>e.onclick=()=>{rolePhoneMuTab=+e.dataset.muTab;rolePhoneRender()});
  const pq=$('#ph-q');if(pq)pq.oninput=e=>{const v=e.target.value.trim().toLowerCase();$$('#rp-body .ph-r').forEach(r=>r.style.display=!v||r.dataset.q.includes(v)?'':'none')};
- $$('#rp-body [data-rp-home]').forEach(e=>e.onclick=()=>{rolePhoneActiveApp='';rolePhoneChat='';rolePhoneNote=-1;rolePhoneShItem='';rolePhoneRender()});
+ $$('#rp-body [data-rp-home]').forEach(e=>e.onclick=()=>{rolePhoneActiveApp='';rolePhoneChat='';rolePhoneNote=-1;rolePhoneShItem='';rolePhoneSfDetail=null;rolePhoneRender()});
  $$('#rp-body [data-rp-gen]').forEach(e=>e.onclick=()=>rolePhoneGenerateOne(rolePhonePersonaId,e.dataset.rpGen));
  $$('#rp-body [data-nt]').forEach(e=>e.onclick=()=>{rolePhoneNote=+e.dataset.nt;rolePhoneRender()});
  $$('#rp-body [data-nt-back]').forEach(e=>e.onclick=()=>{rolePhoneNote=-1;rolePhoneRender()});
@@ -5733,7 +5759,7 @@ document.addEventListener('click',e=>{
   if(!_in('#plus,#pm')||_in('#pm button'))$('#pm').classList.remove('on');
   if(!_in('#sp,#smile'))$('#sp').classList.remove('on');
   if(x=q('[data-rp-persona]')){rolePhonePersonaId=x.dataset.rpPersona;rolePhoneActiveApp='';rolePhoneRender()}
-  else if(x=q('[data-rp-app]')){rolePhoneActiveApp=x.dataset.rpApp;rolePhoneRender()}
+  else if(x=q('[data-rp-app]')){rolePhoneActiveApp=x.dataset.rpApp;rolePhoneSfDetail=null;rolePhoneRender()}
   else if(x=q('[data-go]'))go(x.dataset.go);
   else if(q('[data-back]'))back();
   else if(x=q('[data-t]')){T=+x.dataset.t;rApp()}
@@ -14784,5 +14810,13 @@ html.mio-chat-keyboard body #v-offline.on .of-in{
 }
 html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1em)!important;scroll-margin-bottom:8px}
 </style>
-</body>
-</html>
+<style id="mio-safari-reader">
+#rp-body .sf-click{display:flex;width:100%;text-align:left;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--line);font:inherit;cursor:pointer;align-items:center}
+#rp-body .sf-click>.sf-t{flex:1;min-width:0}#rp-body .sf-click>svg:last-child{width:16px;height:16px;flex:none;opacity:.45}
+#rp-body .sf-article{padding:22px 20px 34px;min-height:0;overflow:auto}
+#rp-body .sf-article h1{font-size:25px;line-height:1.35;margin:14px 0;overflow-wrap:anywhere}
+#rp-body .sf-article-url,#rp-body .sf-article-note{font-size:12px;opacity:.65;overflow-wrap:anywhere}
+#rp-body .sf-article-body,#rp-body .sf-article-tr{white-space:pre-wrap;font-size:16px;line-height:1.85;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#rp-body .sf-article-tr{margin:16px 0 0;padding:12px 0;border-top:1px solid var(--line);opacity:.8}
+#rp-body .sf-read{border:0;border-radius:12px;padding:12px 18px;margin-top:16px;color:#fff;background:#007aff}
+</style></body></html>
