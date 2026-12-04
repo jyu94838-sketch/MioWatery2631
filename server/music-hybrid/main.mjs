@@ -1,6 +1,6 @@
 // Isolated preview service. Keep the existing Python service in production until verified.
 import { createServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, createHash } from 'node:crypto';
 import handleRequest from '@yakult-green-tea/qq-music-api/serverless';
 import { createMqttListenOver } from '@yakult-green-tea/qq-music-api/mqtt';
 
@@ -8,6 +8,16 @@ const secret = process.env.MIO_QQ_SESSION_SECRET;
 const access = process.env.MIO_HYBRID_TEST_ACCESS;
 const origin = 'https://jyu94838-sketch.github.io';
 const sessions = new Map();
+const deviceAuth = new Map(), qrOwners = new Map(), starts = new Map();
+const hash = s=>createHash('sha256').update(s).digest('hex');
+function prune(map,now){for(const [k,v] of map)if(v.expires<=now)map.delete(k)}
+async function managedDevice(key){
+ if(typeof key!=='string'||! /^[A-Za-z0-9_-]{40,64}$/.test(key))return null;
+ const id=hash(key), now=Date.now();prune(deviceAuth,now);if(deviceAuth.has(id))return id;
+ const r=await fetch('https://qqmusic-production.up.railway.app/api/music/status',{headers:{'X-Access-Key':key},redirect:'error',signal:AbortSignal.timeout(8000)});
+ if(!r.ok)return null;const body=await r.json();if(typeof body.connected!=='boolean')return null;
+ if(deviceAuth.size>=1000)deviceAuth.delete(deviceAuth.keys().next().value);deviceAuth.set(id,{expires:now+60000});return id;
+}
 const allowed = new Set(['/login/channels', '/login/qr/key', '/login/qr/create', '/login/qr/check', '/login/qr/cancel']);
 const connect = (url, protocol, handlers) => new Promise((resolve, reject) => {
   const ws = new WebSocket(url, protocol);
@@ -44,7 +54,7 @@ function authorized(value) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 function send(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'X-Mio-Preview-Access', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Vary': 'Origin' });
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'X-Mio-Preview-Access, X-Access-Key', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Vary': 'Origin' });
   res.end(JSON.stringify(body));
 }
 createServer(async (req, res) => {
@@ -54,15 +64,22 @@ createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 200, { ok: true });
     if (req.method !== 'GET') return send(res, 405, { detail: 'Method not allowed' });
     if (url.pathname === '/health') return send(res, 200, { ok: true, configured: !!(access && secret) });
+    const managed=url.pathname.startsWith('/managed/');if(managed)url.pathname=url.pathname.slice('/managed'.length);
     if (!allowed.has(url.pathname)) return send(res, 404, { detail: 'Not found' });
     if (!access || !secret) return send(res, 503, { detail: 'Preview not configured' });
-    if (!authorized(req.headers['x-mio-preview-access'])) return send(res, 401, { detail: 'Unauthorized' });
+    let device=null;
+    if(managed){device=await managedDevice(req.headers['x-access-key']);if(!device)return send(res,401,{detail:'Invalid device authorization'});const now=Date.now();prune(qrOwners,now);prune(starts,now);
+      if(url.pathname==='/login/qr/key'){const local=starts.get(device),global=starts.get('all');if((local?.n||0)>=3||(global?.n||0)>=30||qrOwners.size>=100)return send(res,429,{detail:'Too many login requests'});starts.set(device,{n:(local?.n||0)+1,expires:local?.expires||now+60000});starts.set('all',{n:(global?.n||0)+1,expires:global?.expires||now+60000});}
+      else if(url.pathname!=='/login/channels'){const key=url.searchParams.get('key');if(!key||qrOwners.get(hash(key))?.device!==device)return send(res,403,{detail:'QR session does not belong to this device'});}
+    }else if (!authorized(req.headers['x-mio-preview-access'])) return send(res, 401, { detail: 'Unauthorized' });
     if (url.pathname === '/login/qr/key' && url.searchParams.get('channel') !== 'qqmusic') return send(res, 400, { detail: 'Unsupported channel' });
     const response = await handleRequest(new Request(url), {
       QQ_SESSION_SECRET: secret,
       QQ_PLAYBACK_HINTS_ENABLED: '0', QQ_PLAYBACK_FALLBACK_ENABLED: '0', QQ_UNVERIFIED_WRITES_ENABLED: '0'
     }, { qqRelay: relay });
-    return send(res, response.status, await response.json());
+    const body=await response.json();if(managed&&url.pathname==='/login/qr/key'&&response.ok&&typeof body.data?.unikey==='string')qrOwners.set(hash(body.data.unikey),{device,expires:Date.now()+240000});
+    if(managed&&(url.pathname==='/login/qr/cancel'||body.code===803)){const key=url.searchParams.get('key');if(key)qrOwners.delete(hash(key))}
+    return send(res, response.status, body);
   } catch (error) {
     console.error('QR preview request failed', error instanceof Error ? error.name : 'unknown');
     return send(res, 502, { detail: 'QR preview temporarily unavailable' });
