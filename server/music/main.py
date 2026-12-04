@@ -427,7 +427,7 @@ async def health():
 
 @app.get("/api/music/status")
 async def status(u: User = Depends(auth)):
-    if u.client is not None:await ensure_fresh(u)
+    # Status is a local snapshot; actual music requests still validate credentials.
     return {"connected": u.client is not None and not u.reauth_required, "musicid": str(getattr(u.cred, "musicid", "")) if u.cred and not u.reauth_required else ""}
 
 
