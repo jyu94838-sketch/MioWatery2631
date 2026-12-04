@@ -486,6 +486,12 @@ async def logout(u: User = Depends(auth)):
     if u.login_task and not u.login_task.done():
         u.login_task.cancel()
     await close_client(u)
+    for token in list(URL_CACHE):
+        try:
+            if read_token(token)["u"] == u.uid:
+                URL_CACHE.pop(token, None)
+        except HTTPException:
+            URL_CACHE.pop(token, None)
     u.cred = None
     u.reauth_required = False
     u.last_check = 0.0
@@ -629,6 +635,12 @@ class SongReq(BaseModel):
 async def song(req: SongReq, u: User = Depends(auth)):
     url, quality = await upstream_url(u, req.mid, req.mediaMid or None, req.type)
     token = make_token(u, req.mid, req.mediaMid, req.type)
+    now = time.time()
+    for k in [k for k, v in URL_CACHE.items() if v[1] <= now]:
+        URL_CACHE.pop(k, None)
+    if len(URL_CACHE) >= 512:
+        URL_CACHE.pop(next(iter(URL_CACHE)), None)
+    URL_CACHE[token] = (url, now + 120)
     # direct：让手机直接向 QQ 的音源服务器取音频（手机在国内，不受海外 IP 限制）；url：经本服务器转发（备用）
     return {"url": f"/api/music/stream/{token}", "direct": variants(url)[0], "quality": quality}
 
@@ -646,14 +658,15 @@ def fetch_headers(range_header=None):
 
 def variants(url):
     base = url.split("://", 1)[1] if "://" in url else url
-    return ["https://" + base, "http://" + base]
+    return ["https://" + base]
 
 
 @app.get("/api/music/stream/{token}")
 async def stream(token: str, request: Request):
     data = read_token(token)
     u = BY_ID[data["u"]]  # 播放地址只用签发它的那个用户的登录态去取
-    await need(u)
+    if u.client is None or u.reauth_required:
+        raise HTTPException(401, "not_logged_in")
     if u.public_created:
         throttle("all", "public-stream", 240, 60)
         throttle(u.uid, "public-stream-user", 40, 60)
@@ -663,7 +676,7 @@ async def stream(token: str, request: Request):
         url = hit[0]
     else:
         url, _ = await upstream_url(u, data["m"], data.get("mm") or None, data.get("t", 0))
-        URL_CACHE[token] = (url, now + 600)
+        URL_CACHE[token] = (url, now + 120)
         for k in [k for k, v in URL_CACHE.items() if v[1] < now]:
             URL_CACHE.pop(k, None)
     rng = request.headers.get("range")
