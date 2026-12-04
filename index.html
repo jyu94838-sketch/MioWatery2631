@@ -13430,44 +13430,59 @@ addEventListener('unhandledrejection',e=>{const r=e.reason,nm=(r&&r.name)||'',ms
  console.warn('[unhandledrejection]',nm,msg,r&&r.stack);e.preventDefault();
  if(nm==='AbortError'||nm==='NotAllowedError')return;
  const t=document.getElementById('toast');if(t){t.textContent='出错了：'+String(msg).slice(0,80);t.classList.add('on');clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.classList.remove('on'),3200)}});
-/* Miao keyboard viewport: all chat surfaces follow the visible viewport */
+/* Miao keyboard viewport v2: retain a visible composer even when iOS reports a stale viewport */
 (function(){
  const vv=window.visualViewport,root=document.documentElement;
  const views='#v-chat,#v-offline,#v-mio-group,#v-mio-online-chat';
- const fields='#ta,#of-ta,#gc-ta,#net-ta,#v-offline textarea';
+ const fields='#ta,#of-ta,#gc-ta,#net-ta';
  const logs='#msgs,#of-list,#gc-msgs,#net-msgs';
- let frame=0,baseline=0,lastH=0,lastTop=0,lastView=null,follow=false,timers=[];
+ const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+ let frame=0,baseline=0,lastH=0,lastTop=0,lastView=null,timers=[],poll=0,focusAt=0,manual=new Map();
  function visibleView(){return [...document.querySelectorAll(views)].find(e=>e.classList.contains('on')&&e.getClientRects().length)||null}
  function schedule(){if(!frame)frame=requestAnimationFrame(fit)}
- function settle(){timers.forEach(clearTimeout);timers=[0,60,160,300,500,800].map(ms=>setTimeout(schedule,ms))}
+ function settle(){timers.forEach(clearTimeout);timers=[0,60,140,240,400,650,950].map(ms=>setTimeout(schedule,ms))}
+ function apply(el,values){if(!el)return;let saved=manual.get(el);if(!saved){saved=new Map();manual.set(el,saved)}for(const [k,v] of Object.entries(values)){if(!saved.has(k))saved.set(k,[el.style.getPropertyValue(k),el.style.getPropertyPriority(k)]);if(el.style.getPropertyValue(k)!==v||el.style.getPropertyPriority(k)!=='important')el.style.setProperty(k,v,'important')}}
+ function restore(){for(const [el,saved] of manual)for(const [k,[v,p]] of saved){if(v)el.style.setProperty(k,v,p);else el.style.removeProperty(k)}manual.clear()}
  function fit(){
   frame=0;
   const field=document.activeElement,focused=!!field?.matches?.(fields),view=visibleView();
-  const height=Math.round(vv?.height||window.innerHeight),top=Math.max(0,Math.round(vv?.offsetTop||0));
+  const raw=Math.round(vv?.height||window.innerHeight),top=Math.max(0,Math.round(vv?.offsetTop||0));
   const layout=Math.max(window.innerHeight,root.clientHeight);
-  if(!baseline)baseline=layout;
-  if(!focused&&!root.classList.contains('kb'))baseline=Math.max(layout,height);
   const editing=!!field?.matches?.('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]),[contenteditable=true]');
-  const open=(editing||root.classList.contains('kb'))&&((Math.max(layout,baseline)-height>75)||(focused&&top>60));
-  const active=open;
-  const log=view?.querySelector(logs);
-  const changed=height!==lastH||top!==lastTop||view!==lastView;
+  if(!baseline||!editing&&!root.classList.contains('kb'))baseline=Math.max(layout,raw);
+  const base=Math.max(baseline,layout);
+  const measured=(editing||root.classList.contains('kb'))&&(base-raw>75||(focused&&top>60));
+  // iOS standalone web apps sometimes leave visualViewport.height unchanged while the software keyboard is visible.
+  const estimated=ios&&focused&&!!view&&!measured&&Date.now()-focusAt>=180;
+  const active=measured||estimated;
+  const height=estimated?Math.max(150,Math.round(base*.51)):measured?Math.max(150,raw-(ios&&focused?Math.min(46,Math.round(raw*.09)):0)):raw;
+  const offset=estimated?0:top,log=view?.querySelector(logs),changed=height!==lastH||offset!==lastTop||view!==lastView;
   const near=log&&log.scrollHeight-log.clientHeight-log.scrollTop<100;
+  if(lastView!==view&&manual.size)restore();
   if(active){
-   root.style.setProperty('--app-h',height+'px');root.style.setProperty('--app-top',top+'px');
-   root.classList.add('kb');root.classList.toggle('mio-chat-keyboard',!!view&&focused||!!view&&open);
-   if(log&&changed&&(follow||near)){requestAnimationFrame(()=>{if(log.isConnected)log.scrollTop=log.scrollHeight})}
+   root.style.setProperty('--app-h',height+'px');root.style.setProperty('--app-top',offset+'px');
+   root.classList.add('kb');root.classList.toggle('mio-chat-keyboard',!!view);
+   if(view){
+    apply(view,{position:'fixed',top:offset+'px',bottom:'auto',height:height+'px','max-height':height+'px','min-height':'0px','box-sizing':'border-box',overflow:'hidden',display:'flex','flex-direction':'column',transform:'none'});
+    if(view.id==='v-offline'){for(const el of view.querySelectorAll('.of-wrap,.of-body'))apply(el,{flex:'1 1 0%','min-height':'0px',height:'auto','max-height':'none',display:'flex','flex-direction':'column',overflow:'hidden'})}
+    apply(log,{position:'relative',top:'auto',bottom:'auto',flex:'1 1 0%','min-height':'0px',height:'auto','max-height':'none','overflow-y':'auto'});
+    const composer=view.querySelector('#inp,#gc-inp,#net-inp,.of-in');
+    apply(composer,{position:'relative',top:'auto',bottom:'auto',flex:'0 0 auto','min-height':'0px','max-height':'none','margin-bottom':'0px','padding-bottom':'8px',transform:'none','z-index':'5'});
+    if(log&&changed&&(near||focused))requestAnimationFrame(()=>{if(log.isConnected)log.scrollTop=log.scrollHeight});
+   }
   }else{
+   if(manual.size)restore();
    root.classList.remove('kb','mio-chat-keyboard');root.style.removeProperty('--app-h');root.style.removeProperty('--app-top');
-   if(!focused)baseline=Math.max(layout,height);
-   if(window.scrollY)window.scrollTo(0,0);
+   if(!editing)baseline=Math.max(layout,raw);
+   if(!editing&&window.scrollY)window.scrollTo(0,0);
   }
-  lastH=height;lastTop=top;lastView=view;follow=false;
+  if(focused&&!poll)poll=setInterval(schedule,250);else if(!focused&&poll){clearInterval(poll);poll=0}
+  lastH=height;lastTop=offset;lastView=view;
  }
  vv?.addEventListener('resize',schedule);vv?.addEventListener('scroll',schedule);
  window.addEventListener('resize',schedule);window.addEventListener('pageshow',settle);
  window.addEventListener('orientationchange',()=>{baseline=0;settle()});
- document.addEventListener('focusin',e=>{if(e.target.matches?.(fields)){follow=true;settle()}else schedule()});
+ document.addEventListener('focusin',e=>{if(e.target.matches?.(fields)){focusAt=Date.now();settle()}else schedule()});
  document.addEventListener('focusout',settle);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)settle()});
  fit();
