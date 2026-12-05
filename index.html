@@ -5814,42 +5814,38 @@ document.addEventListener('click',e=>{
 });
 
 
+/* Direct import: route by the work's actual category, reuse the native resource importers. */
+const islandImportKind=category=>({'角色卡':'persona','角色卡 / 深渊区':'persona','世界书':'world','线上美化':'chat','线下美化':'offline','心声美化':'voice','心声美化 / 深渊区':'voice','桌面美化':'desktop','组件美化':'widget'})[category]||'';
+function islandRolePayload(text,name){let j=xrParse(text);if(!j)return JSON.stringify({app:'xsj-personas',personas:[{type:'p',name,prompt:text}]});let rows=Array.isArray(j.personas)?j.personas:Array.isArray(j)?j:[j];const personas=[];for(const row of rows){if(!row||typeof row!=='object'||row.type==='u')continue;const c=row.data&&typeof row.data==='object'?row.data:row;const prompt=String(c.prompt||c.persona||c.content||[c.description,c.personality&&'性格：'+c.personality,c.scenario&&'场景：'+c.scenario,c.mes_example&&'对话示例：\n'+c.mes_example].filter(Boolean).join('\n\n')||'').trim();const bio=String(c.bio||'');if(!prompt&&!bio)continue;const avatar=typeof c.avatar==='string'&&/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(c.avatar)&&c.avatar.length<=2000000?c.avatar:'';personas.push({type:'p',name:String(c.name||name).slice(0,40),handle:String(c.handle||''),bio,prompt,greet:String(c.greet||c.first_mes||''),group:String(c.group||''),avatar})}if(!personas.length)throw Error('文件里没有可导入的角色人设');return JSON.stringify({app:'xsj-personas',personas})}
+async function islandImportFile(file,category,title){const kind=islandImportKind(category);if(!kind)throw Error('该分区的文件只能下载');const name=String(file.name||'导入资源');if(!(file instanceof File)||!file.size||file.size>6*1024*1024)throw Error('文件为空或超过直接导入的6MB单文件上限，请下载后手动导入');const base=xrBase(name)||String(title||'导入资源');let text,parsed;if(['chat','offline','desktop','widget','voice'].includes(kind)){if(!/\.(json|css|txt|html?|md)$/i.test(name))throw Error('不支持这种美化附件格式，请下载后手动导入');text=String(await file.text()).replace(/^\uFEFF/,'').trim();if(!text)throw Error('文件内容为空');parsed=xrParse(text)}else{if(!/\.(json|txt|md|markdown|docx|doc|pdf|rtf|odt|text|png)$/i.test(name))throw Error('不支持这种文档格式，请下载后手动导入');text=(await xrFileText(file)).trim();if(!text)throw Error('文件中没有可识别的人设或世界书文字');if(text.length>2000000)throw Error('正文太长，请在对应应用手动导入')}
+if(kind==='desktop'){if(parsed?.app!=='xsj-desktop-theme'||!parsed.desktop)throw Error('不是水汪汪原生桌面美化包');if(!dctImportText(text))return{n:0,cancel:1};return{n:1}}
+if(kind==='widget'){const rows=Array.isArray(parsed)?parsed:Array.isArray(parsed?.widgets)?parsed.widgets:parsed&&parsed.html!=null?[parsed]:[];if(!rows.slice(0,50).some(x=>x&&typeof x==='object'&&[x.html,x.css,x.js].some(v=>typeof v==='string'&&v.trim())))throw Error('不是有效的水汪汪组件包');const n=Number(dcwImportText(text))||0;return n?{n}:{n:0,skip:1}}
+if(kind==='persona')return XR.persona.unpack(islandRolePayload(text,base),base);
+if(kind==='world')return XR.world.unpack(text,base);
+if(kind==='voice'){if(parsed&&!(Array.isArray(parsed)||Array.isArray(parsed.presets)||typeof parsed.html==='string'||typeof parsed.prompt==='string'))throw Error('不是心声预设文件');if(!parsed&&!/\.(html?|txt|md)$/i.test(name))throw Error('心声美化需要 HTML 或原生预设');return XR.voice.unpack(text,base)}
+if(kind==='chat'||kind==='offline'){const css=parsed?.css??(!parsed?text:'');if(typeof css!=='string'||!css.trim()||css.length>500000||!/[{}]/.test(css))throw Error('不是有效的 CSS 美化文件');return XR[kind].unpack(css,typeof parsed?.name==='string'?parsed.name:base)}
+throw Error('不支持此作品文件')}
+let islandImportBusy=false;
 /* Xiaodao Laixin embed bridge: accept messages only from the official site and iframe */
 const FANFAN_ORIGIN='https://fanfan-echo.jyu94838.workers.dev';
 window.addEventListener('message',async ev=>{
  const frame=document.getElementById('islandletters-frame');
  if(ev.origin!==FANFAN_ORIGIN||!frame||ev.source!==frame.contentWindow)return;
  const d=ev.data;if(!d||typeof d!=='object')return;
- if(d.type==='echo:hello'){ev.source.postMessage({type:'echo:ready',nav:true},FANFAN_ORIGIN);return} if(d.type==='echo:nav'){paintIslandNav({inner:d.inner===true,title:d.inner===true?String(d.title||'详情').slice(0,80):'小岛来信',action:d.inner===true&&['publish','submit'].includes(d.action)?d.action:'',label:String(d.label||'').slice(0,30),disabled:d.disabled===true});return}
+ if(d.type==='echo:hello'){ev.source.postMessage({type:'echo:ready',nav:true,resourceImport:true},FANFAN_ORIGIN);return} if(d.type==='echo:nav'){paintIslandNav({inner:d.inner===true,title:d.inner===true?String(d.title||'详情').slice(0,80):'小岛来信',action:d.inner===true&&['publish','submit'].includes(d.action)?d.action:'',label:String(d.label||'').slice(0,30),disabled:d.disabled===true});return}
  if(d.type!=='echo:warehouse')return;
- const id=String(d.id||'');let ok=false,error='';
- try{
-  const files=Array.isArray(d.files)?d.files:[];
-  if(!id||!files.length||files.length>8)throw Error('导入文件数量不正确');
-  if(files.some(f=>!(f instanceof File)||f.size>6*1024*1024))throw Error('文件格式或大小不符合要求');
-  const category=String(d.category||'');let imported=0,needsSave=false;
-  for(const file of files){
-   const name=String(file.name||'导入资源').slice(0,100),content=await file.text();
-   if(content.length>8e7)throw Error('文件过大');
-   let json=null;if(/\.json$/i.test(name)){try{json=JSON.parse(content)}catch{}}
-   if(json?.app==='xsj-desktop-theme'&&json.desktop){if(!dctImportText(content))throw Error('桌面美化导入未完成');imported++;continue}
-   if(json?.app==='xsj-widgets'||category==='组件美化'){const n=dcwImportText(content);if(!n)throw Error('组件包格式不兼容');imported+=n;needsSave=false;continue}
-   if(['线上美化','线下美化','心声美化','心声美化 / 深渊区'].includes(category)||/\.css$/i.test(name)){
-    const cssText=typeof json?.css==='string'?json.css:content;
-    if(!cssText.trim()||cssText.length>500000)throw Error('CSS 内容为空或过大');
-    S.themes=S.themes||[];S.themes.push({id:uid(),name:(category?category+' · ':'')+(String(json?.name||name).replace(/\.[^.]+$/,'')||'导入美化'),css:cssText});
-    imported++;needsSave=true;continue
-   }
-   throw Error('暂不支持此文件类型：'+name)
-  }
-  if(needsSave)await save();
-  if(imported)ok=true;else throw Error('没有可导入的资源')
- }catch(e){error=e?.message||'导入失败'}
- ev.source.postMessage({type:'echo:warehouse-result',id,ok,error},FANFAN_ORIGIN);
- toast(ok?'已从小岛来信导入美化资源':'导入失败：'+error)
+ const id=String(d.id||'');const category=String(d.category||'');const files=Array.isArray(d.files)?d.files:[];
+ const respond=payload=>ev.source.postMessage({type:'echo:warehouse-result',id,...payload},FANFAN_ORIGIN);
+ if(islandImportBusy){respond({ok:false,error:'另一组文件正在导入，请稍后再试'});return}
+ if(!id||!files.length||files.length>100||!islandImportKind(category)){respond({ok:false,error:'此作品没有可直接导入的文件或分区不受支持'});return}
+ islandImportBusy=true;let imported=0,skipped=0;const results=[];
+ try{for(let i=0;i<files.length;i++){const file=files[i],name=String(file?.name||'附件').slice(0,180);try{const r=await islandImportFile(file,category,d.title);if(r?.cancel){results.push({index:i,name,status:'cancelled',error:'已取消导入'});continue}if(r?.bad)throw Error(r.bad);const n=Number(r?.n)||0,skip=Number(r?.skip)||0;if(!n&&!skip)throw Error('没有可导入的内容');imported+=n;skipped+=skip;results.push({index:i,name,status:n?'imported':'skipped',n,skip,note:r?.note||''})}catch(err){results.push({index:i,name,status:'failed',error:String(err?.message||'导入失败')})}}
+ if(imported>0){const saved=await save();if(saved===false)throw Error('保存失败，请检查水汪汪的本地存储')}
+ const ok=imported+skipped>0;const failed=results.filter(r=>r.status==='failed'||r.status==='cancelled');const summary=(imported?'已导入 '+imported+' 项':'')+(skipped?(imported?'，':'')+skipped+' 项已存在':'')+(failed.length?'，'+failed.length+' 个附件未导入':'');
+ respond({ok,imported,skipped,results,summary,error:ok?'':(failed[0]?.error||'没有可导入的内容')});toast(ok?summary:'导入失败：'+(failed[0]?.error||'未知错误'))
+ }catch(error){respond({ok:false,results,error:String(error?.message||'保存失败')});toast('导入失败：'+String(error?.message||'保存失败'))}finally{islandImportBusy=false}
 });
-
-
+ 
 /* Profile editing uses the controls bound by bindUserProfile/rProf only.
    Avoid capture-phase duplicate handlers, which toggled the editor open and then closed it. */
 
