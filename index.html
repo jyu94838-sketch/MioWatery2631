@@ -2516,7 +2516,7 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
   </div>
 </section>
 
-<section class="view" id="v-islandletters"><div class="bar"><button class="bk" data-back>‹</button><h2>小岛来信</h2><button type="button" id="islandletters-open" style="margin-left:auto;font-size:13px">浏览器打开 ↗</button></div><div class="body" style="padding:0;max-width:none;width:100%;overflow:hidden"><iframe id="islandletters-frame" title="小岛来信" src="about:blank" style="width:100%;height:100%;border:0;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups"></iframe></div></section>
+<section class="view" id="v-islandletters"><div class="bar"><button class="bk" data-back>‹</button><h2>小岛来信</h2></div><div class="body" style="padding:0;max-width:none;width:100%;overflow:hidden"><iframe id="islandletters-frame" title="小岛来信" src="about:blank" style="width:100%;height:100%;border:0;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups"></iframe></div></section>
 
 <section class="view" id="v-wallet"><div class="bar"><button class="bk" data-back>‹</button><h2>钱包</h2></div><div class="body" id="wl-body"></div></section>
 <section class="view" id="v-mcp"><div class="bar"><button class="bk" data-back aria-label="返回">‹</button><h2>MCP</h2></div><div class="body" id="mc-body"></div></section>
@@ -5848,7 +5848,7 @@ window.addEventListener('message',async ev=>{
  ev.source.postMessage({type:'echo:warehouse-result',id,ok,error},FANFAN_ORIGIN);
  toast(ok?'已从小岛来信导入美化资源':'导入失败：'+error)
 });
-document.getElementById('islandletters-open')?.addEventListener('click',()=>window.open('https://fanfan-echo.jyu94838.workers.dev/','_blank','noopener'));
+
 
 /* Profile editing uses the controls bound by bindUserProfile/rProf only.
    Avoid capture-phase duplicate handlers, which toggled the editor open and then closed it. */
