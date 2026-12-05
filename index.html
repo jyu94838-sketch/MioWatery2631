@@ -2516,7 +2516,7 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
   </div>
 </section>
 
-<section class="view" id="v-islandletters"><div class="bar"><button class="bk" data-back>‹</button><h2>小岛来信</h2></div><div class="body" style="padding:0;max-width:none;width:100%;overflow:hidden"><iframe id="islandletters-frame" title="小岛来信" src="about:blank" style="width:100%;height:100%;border:0;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups"></iframe></div></section>
+<section class="view" id="v-islandletters"><div class="bar"><button class="bk" id="islandletters-back" aria-label="返回">‹</button><h2 id="islandletters-title">小岛来信</h2><button id="islandletters-action" hidden style="font-weight:700;color:inherit;white-space:nowrap"></button></div><div class="body" style="padding:0;max-width:none;width:100%;overflow:hidden"><iframe id="islandletters-frame" title="小岛来信" src="about:blank" style="width:100%;height:100%;border:0;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-modals"></iframe></div></section>
 
 <section class="view" id="v-wallet"><div class="bar"><button class="bk" data-back>‹</button><h2>钱包</h2></div><div class="body" id="wl-body"></div></section>
 <section class="view" id="v-mcp"><div class="bar"><button class="bk" data-back aria-label="返回">‹</button><h2>MCP</h2></div><div class="body" id="mc-body"></div></section>
@@ -5774,13 +5774,13 @@ async function linksPrefetch(h){
   const bad=list.map(u=>c[u]).filter(e=>e&&!e.ok);
   if(bad.length)toast('链接内容读取失败：'+bad[0].err);else if(list.length)toast('已读取链接内容');
 }
-function renderIslandLetters(){const frame=document.getElementById('islandletters-frame');if(frame&&frame.src==='about:blank')frame.src='https://fanfan-echo.jyu94838.workers.dev/';}
+let islandNav={inner:false,title:'小岛来信',action:''};function paintIslandNav(next){islandNav=next;const title=document.getElementById('islandletters-title'),action=document.getElementById('islandletters-action');title.textContent=next.title||'小岛来信';action.hidden=!next.action;action.textContent=next.label||'';action.disabled=!!next.disabled;document.getElementById('islandletters-back').setAttribute('aria-label',next.inner?'返回上一级':'退出小岛来信')}function islandNavBack(){if(!islandNav.inner)return false;document.getElementById('islandletters-frame')?.contentWindow?.postMessage({type:'echo:nav-back'},'https://fanfan-echo.jyu94838.workers.dev');return true}function renderIslandLetters(){const frame=document.getElementById('islandletters-frame');if(frame&&frame.src==='about:blank'){paintIslandNav({inner:false,title:'小岛来信',action:''});frame.src='https://fanfan-echo.jyu94838.workers.dev/?embed=miao&v=20261206-nav3&t='+Date.now()}}document.getElementById('islandletters-back').addEventListener('click',()=>back());document.getElementById('islandletters-title').addEventListener('click',()=>back());document.getElementById('islandletters-action').addEventListener('click',()=>{if(islandNav.action&&!islandNav.disabled)document.getElementById('islandletters-frame')?.contentWindow?.postMessage({type:'echo:nav-action',action:islandNav.action},'https://fanfan-echo.jyu94838.workers.dev')});
 const R={islandletters:renderIslandLetters,iff:()=>iffRender(),mcp:()=>mcpRender(),preset:()=>prRender(),offline:()=>ofRender(),msgs:()=>msgRender(),couple:()=>cpRender(),coread:()=>crRender(),crread:()=>crReadRender(),music:()=>msRender(),wallet:()=>wlRender(),life:()=>lifeRender(),home:rHome,app:rApp,prof:rProf,chat:draw,deco:rDeco,cset:rCset,css:rCss,personas:rPersonas,worlds:rWorlds,settings:rSettings,roleprompt:rSettings,diary:rDiary,stickers:rProfileStickers,postdetail:rPostDetail,rolephones:rolePhoneRender,desktopcustom:renderDesktopCustomizer};
 function go(v,push=true){if(v!=='islandletters'){const f=document.getElementById('islandletters-frame');if(f&&f.src!=='about:blank')f.src='about:blank'}if(v==='chat'&&!P(cur))return;if(v==='chat')S.cfg.lastChat=cur;if(v==='settings'&&stack[stack.length-1]!=='settings')settingsPage='main';if(v!=='chat')$('#ucss').textContent='';if(v!=='offline'){const oe=document.getElementById('ofcss');if(oe)oe.textContent=''}
   if(v!=='mio-group'){const gs=$('#mio-group-theme'),gb=$('#mio-group-base');if(gs)gs.textContent='';if(gb)gb.disabled=true}
   if(v!=='mio-online-chat')window.mioOnlineLeave?.();
   $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));if(push)stack.push(v);R[v]()}
-function back(){if(stack[stack.length-1]==='cset'&&csetPage==='memory'){csetPage='main';rCset();return}if(stack[stack.length-1]==='settings'&&settingsPage!=='main'){settingsPage='main';rSettings();return}stack.pop();go(stack[stack.length-1]||'home',false)}
+function back(){if(stack[stack.length-1]==='islandletters'&&islandNavBack())return;if(stack[stack.length-1]==='cset'&&csetPage==='memory'){csetPage='main';rCset();return}if(stack[stack.length-1]==='settings'&&settingsPage!=='main'){settingsPage='main';rSettings();return}stack.pop();go(stack[stack.length-1]||'home',false)}
 document.addEventListener('click',e=>{
   const q=s=>e.target.closest(s);let x;
   const _path=e.composedPath?e.composedPath():[];const _in=sel=>q(sel)||_path.some(n=>n&&n.matches&&n.matches(sel));
@@ -5820,7 +5820,7 @@ window.addEventListener('message',async ev=>{
  const frame=document.getElementById('islandletters-frame');
  if(ev.origin!==FANFAN_ORIGIN||!frame||ev.source!==frame.contentWindow)return;
  const d=ev.data;if(!d||typeof d!=='object')return;
- if(d.type==='echo:hello'){ev.source.postMessage({type:'echo:ready'},FANFAN_ORIGIN);return}
+ if(d.type==='echo:hello'){ev.source.postMessage({type:'echo:ready',nav:true},FANFAN_ORIGIN);return} if(d.type==='echo:nav'){paintIslandNav({inner:d.inner===true,title:d.inner===true?String(d.title||'详情').slice(0,80):'小岛来信',action:d.inner===true&&['publish','submit'].includes(d.action)?d.action:'',label:String(d.label||'').slice(0,30),disabled:d.disabled===true});return}
  if(d.type!=='echo:warehouse')return;
  const id=String(d.id||'');let ok=false,error='';
  try{
