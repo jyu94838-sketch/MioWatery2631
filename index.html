@@ -5835,8 +5835,9 @@ window.addEventListener('message',async ev=>{
    if(json?.app==='xsj-desktop-theme'&&json.desktop){if(!dctImportText(content))throw Error('桌面美化导入未完成');imported++;continue}
    if(json?.app==='xsj-widgets'||category==='组件美化'){const n=dcwImportText(content);if(!n)throw Error('组件包格式不兼容');imported+=n;needsSave=false;continue}
    if(['线上美化','线下美化','心声美化','心声美化 / 深渊区'].includes(category)||/\.css$/i.test(name)){
-    if(!content.trim()||content.length>500000)throw Error('CSS 内容为空或过大');
-    S.themes=S.themes||[];S.themes.push({id:uid(),name:name.replace(/\.[^.]+$/,'')||category||'导入美化',css:content});
+    const cssText=typeof json?.css==='string'?json.css:content;
+    if(!cssText.trim()||cssText.length>500000)throw Error('CSS 内容为空或过大');
+    S.themes=S.themes||[];S.themes.push({id:uid(),name:(category?category+' · ':'')+(String(json?.name||name).replace(/\.[^.]+$/,'')||'导入美化'),css:cssText});
     imported++;needsSave=true;continue
    }
    throw Error('暂不支持此文件类型：'+name)
