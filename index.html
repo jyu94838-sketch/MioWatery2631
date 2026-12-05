@@ -4663,16 +4663,16 @@ async function rpSfGen(id,quiet){
  finally{const e2=$('#rp-body .sf');if(e2)e2.classList.remove('busy')}
 }
 function rolePhoneBind(){
- $('#rp-body [data-rp-small-open]').forEach(e=>e.onclick=()=>{const pid=rolePhonePersonaId;rpSmallView={pid,tab:'chats',thread:null};rolePhoneRender();if(!rolePhoneStore(pid).secondaryAccount)rpSmallGenerate(pid)});
- $('#rp-body [data-rp-small-back]').forEach(e=>e.onclick=()=>{rpSmallView=null;rolePhoneChat='';rolePhoneRender()});
- $('#rp-body [data-rp-small-tab]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.tab=e.dataset.rpSmallTab;rpSmallView.thread=null;rolePhoneRender()}});
- $('#rp-body [data-rp-small-thread]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.thread=Number(e.dataset.rpSmallThread);rolePhoneRender();const sc=$('#rp-body .wx-body');if(sc)sc.scrollTop=sc.scrollHeight}});
- $('#rp-body [data-rp-small-thread-back]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.thread=null;rolePhoneRender()}});
- $('#rp-body [data-rp-small-gen]').forEach(e=>e.onclick=()=>rpSmallGenerate(rolePhonePersonaId));
- $('#rp-body [data-sf-tab]').forEach(e=>e.onclick=()=>{rolePhoneSfTab=+e.dataset.sfTab;rolePhoneSfDetail=null;rolePhoneRender()});
- $('#rp-body [data-sf-open]').forEach(e=>e.onclick=()=>{const st=rolePhoneStore(rolePhonePersonaId),n=sfNorm(st.apps.safari,st.generatedAt||Date.now()),item=n[sfLists[rolePhoneSfTab]][+e.dataset.sfOpen];if(!item)return;rolePhoneSfScroll=$('#rp-body .sf-sc')?.scrollTop||0;rolePhoneSfDetail={tab:rolePhoneSfTab,key:sfKey(item)};rolePhoneRender();if(!item.content)sfReadFull(rolePhonePersonaId,rolePhoneSfTab,sfKey(item))});
- $('#rp-body [data-sf-back]').forEach(e=>e.onclick=()=>{rolePhoneSfDetail=null;rolePhoneRender();const sc=$('#rp-body .sf-sc');if(sc)sc.scrollTop=rolePhoneSfScroll});
- $('#rp-body [data-sf-read]').forEach(e=>e.onclick=()=>{if(rolePhoneSfDetail)sfReadFull(rolePhonePersonaId,rolePhoneSfDetail.tab,rolePhoneSfDetail.key)});
+ $$('#rp-body [data-rp-small-open]').forEach(e=>e.onclick=()=>{const pid=rolePhonePersonaId;rpSmallView={pid,tab:'chats',thread:null};rolePhoneRender();if(!rolePhoneStore(pid).secondaryAccount)rpSmallGenerate(pid)});
+ $$('#rp-body [data-rp-small-back]').forEach(e=>e.onclick=()=>{rpSmallView=null;rolePhoneChat='';rolePhoneRender()});
+ $$('#rp-body [data-rp-small-tab]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.tab=e.dataset.rpSmallTab;rpSmallView.thread=null;rolePhoneRender()}});
+ $$('#rp-body [data-rp-small-thread]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.thread=Number(e.dataset.rpSmallThread);rolePhoneRender();const sc=$('#rp-body .wx-body');if(sc)sc.scrollTop=sc.scrollHeight}});
+ $$('#rp-body [data-rp-small-thread-back]').forEach(e=>e.onclick=()=>{if(rpSmallView){rpSmallView.thread=null;rolePhoneRender()}});
+ $$('#rp-body [data-rp-small-gen]').forEach(e=>e.onclick=()=>rpSmallGenerate(rolePhonePersonaId));
+ $$('#rp-body [data-sf-tab]').forEach(e=>e.onclick=()=>{rolePhoneSfTab=+e.dataset.sfTab;rolePhoneSfDetail=null;rolePhoneRender()});
+ $$('#rp-body [data-sf-open]').forEach(e=>e.onclick=()=>{const st=rolePhoneStore(rolePhonePersonaId),n=sfNorm(st.apps.safari,st.generatedAt||Date.now()),item=n[sfLists[rolePhoneSfTab]][+e.dataset.sfOpen];if(!item)return;rolePhoneSfScroll=$('#rp-body .sf-sc')?.scrollTop||0;rolePhoneSfDetail={tab:rolePhoneSfTab,key:sfKey(item)};rolePhoneRender();if(!item.content)sfReadFull(rolePhonePersonaId,rolePhoneSfTab,sfKey(item))});
+ $$('#rp-body [data-sf-back]').forEach(e=>e.onclick=()=>{rolePhoneSfDetail=null;rolePhoneRender();const sc=$('#rp-body .sf-sc');if(sc)sc.scrollTop=rolePhoneSfScroll});
+ $$('#rp-body [data-sf-read]').forEach(e=>e.onclick=()=>{if(rolePhoneSfDetail)sfReadFull(rolePhonePersonaId,rolePhoneSfDetail.tab,rolePhoneSfDetail.key)});
  $$('#rp-body [data-sf-col]').forEach(e=>e.onclick=()=>{const k=e.dataset.sfCol,sc=$('#rp-body .sf-sc'),y=sc?sc.scrollTop:0;rolePhoneSfCol.has(k)?rolePhoneSfCol.delete(k):rolePhoneSfCol.add(k);rolePhoneRender();const s2=$('#rp-body .sf-sc');if(s2)s2.scrollTop=y});
  $$('#rp-body [data-sf-gen]').forEach(e=>e.onclick=()=>rpSfGen(rolePhonePersonaId));
  $$('#rp-body [data-sh-tab]').forEach(e=>e.onclick=()=>{rolePhoneShTab=+e.dataset.shTab;rolePhoneShItem='';rolePhoneRender()});
