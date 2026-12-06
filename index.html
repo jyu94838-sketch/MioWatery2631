@@ -3131,7 +3131,6 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
     <button class="ios-account row" id="open-settings-profile" type="button" style="width:100%;text-align:left"><div class="av" id="m-av"></div><div><p id="ios-name">My Profile</p><small>Avatar, account and bio</small></div><span class="chev">›</span></button>
     <div class="ios-group">
       <button class="ios-row" data-setting-section="appearance"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span><span>Appearance</span><span class="ios-value" id="ios-theme">Light</span><span class="chev">›</span></button>
-      <button class="ios-row" id="mio-adaptive-toggle" type="button" role="switch" aria-checked="false"><span class="ios-icon" aria-hidden="true">↔</span><span>美化自适应</span><span class="ios-value" id="mio-adaptive-state">关闭</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="font"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 19 9 5l6 14M5 14h8M16 19l4-9 4 9m-6-3h5"/></svg></span><span>Global Font</span><span class="ios-value" id="ios-global-font">System Default</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="innervoice"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg></span><span>Inner Voice</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="api-log"><span class="ios-icon" aria-hidden="true">≡</span><span>API Usage Log</span><span class="chev">›</span></button><button class="ios-row" data-setting-section="api"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg></span><span>Models & API</span><span class="chev">›</span></button><button class="ios-row" data-setting-section="imageapi"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3.5 3 3-4 4.5 6"/></svg></span><span>Image Generation API</span><span class="chev">›</span></button>
@@ -3515,7 +3514,7 @@ const ofZh=t=>String(t||'').split('\n').map(l=>{const k=l.indexOf('|||');return 
 function ofFmt(t){t=String(t||'');let r='',i=0,m;const re=/「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"/g;while((m=re.exec(t))){r+=esc(t.slice(i,m.index))+'<u class="of-q">'+esc(m[0])+'</u>';i=m.index+m[0].length}return r+esc(t.slice(i))}
 function ofRich(text){const t=String(text||'');if(!/\|\|\|/.test(t))return ofFmt(t).replace(/\n/g,'<br>');const d=ofD(),show=!d||d.showTr!==false;return t.split('\n').filter(l=>l.trim()).map(l=>{const k=l.indexOf('|||');if(k<0)return'<div class="of-zh">'+ofFmt(l.trim())+'</div>';const o=l.slice(0,k).trim(),z=l.slice(k+3).trim();return z?'<div class="of-zh">'+ofFmt(o||z)+'</div>'+(show&&o?'<div class="of-or">'+ofFmt(z)+'</div>':''):'<div class="of-zh">'+ofFmt(o)+'</div>'}).join('')}
 function ofTrNote(p,fan){const c=CC(p.id),to=c.trTo||'简体中文';return '\n\n【外语与翻译格式】你（'+p.name+'）的设定语种是「'+c.trOut.join('、')+'」，'+(fan?'整篇番外':'对白和叙述')+'都用该语种写。按行（段落）输出，每一行写成：原文 ||| '+to+'译文。每一行都必须带译文，不能省略，译文要自然准确；||| 只用来分隔原文和译文，不要用在别处，也不要另外附加说明。'+(fan?'第一行标题也写成：标题原文 ||| 标题译文。':'')}
-function ofApplyCss(){let e=document.getElementById('ofcss');if(!e){e=document.createElement('style');e.id='ofcss';document.head.appendChild(e)}e.textContent=(S.off&&S.off.css)||''}
+function ofApplyCss(){let e=document.getElementById('ofcss');if(!e){e=document.createElement('style');e.id='ofcss';document.head.appendChild(e)}e.textContent=(S.off&&S.off.css)||'';mioAdaptiveApply()}
 function ofRender(){
   const root=$('#v-offline');if(!root)return;const o=ofS();
   if(!P(o.char)){const b=momentBound();o.char=b.length?b[0].id:''}
@@ -3723,8 +3722,9 @@ function ofSettings(){
     <div class="of-gh" style="${ofS().tab!=='fan'?'display:none':''}">独立分区</div><div class="of-g" style="${ofS().tab!=='fan'?'display:none':''}"><div class="of-r of-tap" id="of-fan-memory"><span>番外记忆区</span><span class="v">${d.branchMemory?.intoMain===true?'已代入主记忆':'独立记忆'} ›</span></div></div><div class="of-gh">世界书</div><div class="of-g"><div class="of-r of-tap" id="of-wbo"><span>生效的世界书</span><span class="v" id="of-wbv">${wbTxt()}</span></div></div>
     <div class="of-gh">剧情图片</div><div class="of-g"><label class="of-r"><span>自动生图</span>${sw('of-auto-image',!!d.autoImage)}</label><label class="of-r"><span>生图区间</span><select id="of-image-interval" style="max-width:50%;font:inherit;color:inherit;background:transparent;border:0;text-align:right">${[5,10,15,20].map(n=>`<option value="${n}" ${(Number(d.autoImageInterval)||10)===n?'selected':''}>${n} 轮</option>`).join('')}</select></label><div class="of-r of-tap" id="of-image"><span>现在生一张</span><span class="v">›</span></div></div><p class="of-hint">根据当前剧情自动生成，统一使用生图 API 中的正向、反向及补充提示词。</p>
     ${fr?`<div class="of-gh">翻译</div><div class="of-g"><label class="of-r"><span>显示中文翻译</span>${sw('of-st',d.showTr!==false)}</label></div>`:''}
-    <div class="of-gh">线下专属 CSS（与线上美化互不影响）</div><div class="of-g" style="padding:12px"><div class="of-chips" id="of-chips"></div><textarea class="of-css" id="of-css" spellcheck="false" placeholder="例如：.of-b{font-size:16px}">${esc((S.off&&S.off.css)||'')}</textarea><p class="of-hint">可用类名：.of-list .of-m .of-m.me .of-m.ta .of-n .of-na .of-b .of-q（对白下划线） .of-zh .of-or .of-bar .of-in .of-top .of-seg .of-pill .of-card</p><div class="of-ops"><button class="of-mini" id="of-cssa" type="button">保存并应用</button><button class="of-mini" id="of-cssn" type="button">另存为预设</button><button class="of-mini" id="of-cssd" type="button">删除预设</button><button class="of-mini" id="of-cssc" type="button">清空</button><button class="of-mini" id="of-cssi" type="button">导入</button><button class="of-mini" id="of-csse" type="button">导出</button></div></div></div>`;
+    <div class="of-gh">线下美化（与线上美化互不影响）</div><div class="of-g"><label class="of-r"><span>美化自适应</span>${sw('of-beauty-adaptive',mioBeautyOn(d))}</label></div><div class="of-g" style="padding:12px;margin-top:10px"><div class="of-chips" id="of-chips"></div><textarea class="of-css" id="of-css" spellcheck="false" placeholder="例如：.of-b{font-size:16px}">${esc((S.off&&S.off.css)||'')}</textarea><p class="of-hint">可用类名：.of-list .of-m .of-m.me .of-m.ta .of-n .of-na .of-b .of-q（对白下划线） .of-zh .of-or .of-bar .of-in .of-top .of-seg .of-pill .of-card</p><div class="of-ops"><button class="of-mini" id="of-cssa" type="button">保存并应用</button><button class="of-mini" id="of-cssn" type="button">另存为预设</button><button class="of-mini" id="of-cssd" type="button">删除预设</button><button class="of-mini" id="of-cssc" type="button">清空</button><button class="of-mini" id="of-cssi" type="button">导入</button><button class="of-mini" id="of-csse" type="button">导出</button></div></div></div>`;
   ov.querySelector('#of-ovx').onclick=()=>{ov.remove();ofRender()};
+  ov.querySelector('#of-beauty-adaptive').onchange=e=>{d.beautyAdaptive=e.target.checked;save();mioAdaptiveApply()};
   ov.querySelector('#of-auto-image').onchange=e=>{d.autoImage=e.target.checked;save()};
   ov.querySelector('#of-image-interval').onchange=e=>{const n=Number(e.target.value);if([5,10,15,20].includes(n)){d.autoImageInterval=n;d.autoImageTurns=0;save()}};
   {const row=document.createElement('label');row.className='of-r';row.innerHTML='<span>使用我的锁脸图</span>'+sw('of-user-face',d.imageUserFace===true);ov.querySelector('#of-auto-image').closest('.of-r').after(row);row.querySelector('input').onchange=e=>{if(e.target.checked&&!confirm('开启后，手动和自动线下生图会将当前用户的锁脸参照图发送至你配置的生图服务。确定开启？')){e.target.checked=false;return}d.imageUserFace=e.target.checked;save()};}
@@ -3870,21 +3870,49 @@ const ago=t=>new Date(t).toDateString()===new Date().toDateString()?hm(t):(new D
 function applyTheme(){const d=S.theme==='dark'||(S.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);
   document.documentElement.dataset.theme=d?'dark':'light';mioAdaptiveApply()}
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>S.theme==='auto'&&applyTheme());
-let mioAdaptiveFrame=0;
+var mioAdaptiveFrame=0;
+const mioAdaptiveMoved=new Map();
+function mioBeautyOn(state){return state?.beautyAdaptive??S.cfg?.beautyAdaptive??false}
+function mioAdaptiveSafeTop(){
+ const ua=navigator.userAgent||'',ios=/iP(hone|ad|od)/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+ const probe=document.createElement('div');probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:var(--sat,env(safe-area-inset-top,0px))';document.body.appendChild(probe);
+ let inset=parseFloat(getComputedStyle(probe).paddingTop)||0;probe.remove();
+ const standalone=!!navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches;
+ const full=screen.height&&window.innerHeight>=screen.height-80;
+ if(ios&&window.innerHeight>window.innerWidth&&(standalone||full)&&inset<20)inset=54;
+ return {inset,ios}
+}
+function mioAdaptiveRestore(){
+ for(const [el,prev] of mioAdaptiveMoved){if(prev.value)el.style.setProperty('translate',prev.value,prev.priority);else el.style.removeProperty('translate')}
+ mioAdaptiveMoved.clear();
+}
 function mioAdaptiveApply(){
- const on=!!S.cfg?.beautyAdaptive;document.documentElement.dataset.mioAdaptive=on?'on':'off';
- const btn=document.getElementById('mio-adaptive-toggle'),label=document.getElementById('mio-adaptive-state');if(btn)btn.setAttribute('aria-checked',String(on));if(label)label.textContent=on?'开启':'关闭';
+ const root=document.documentElement,view=document.querySelector('#v-chat.on,#v-offline.on,#v-mio-group.on,#v-mio-online-chat.on');
+ let on=false;if(view?.id==='v-chat')on=!!mioBeautyOn(P(cur)?CC(cur):null);else if(view?.id==='v-offline')on=!!mioBeautyOn(ofD());else if(view)on=!!S.cfg?.beautyAdaptive;
+ root.dataset.mioAdaptive=on?'on':'off';
  if(mioAdaptiveFrame)cancelAnimationFrame(mioAdaptiveFrame);
- for(const bar of document.querySelectorAll('.view > .bar'))bar.style.removeProperty('--mio-adaptive-header-min');
- if(!on)return;
- mioAdaptiveFrame=requestAnimationFrame(()=>{mioAdaptiveFrame=0;const view=document.querySelector('#v-chat.on,#v-mio-group.on,#v-mio-online-chat.on'),bar=view?.querySelector(':scope > .bar');if(!bar)return;
- const r=bar.getBoundingClientRect(),limit=Math.min(260,Math.max(80,view.clientHeight*.38));if(!r.height||r.height>limit)return;let need=r.height;
- for(const el of bar.children){const c=getComputedStyle(el);if(c.display==='none'||c.visibility==='hidden')continue;const q=el.getBoundingClientRect();if(q.height&&q.bottom>r.bottom&&q.bottom-r.top<=limit)need=Math.max(need,q.bottom-r.top+4)}
- for(const pseudo of ['::before','::after']){const c=getComputedStyle(bar,pseudo),top=parseFloat(c.top),height=parseFloat(c.height);if(c.content!=='none'&&c.content!=='normal'&&c.position==='absolute'&&Number.isFinite(top)&&Number.isFinite(height)&&top+height<=limit)need=Math.max(need,top+height+4)}
+ mioAdaptiveRestore();
+ for(const bar of document.querySelectorAll('.view > .bar,#v-offline .of-top'))bar.style.removeProperty('--mio-adaptive-header-min');
+ if(!view){root.dataset.mioSafe='off';root.style.removeProperty('--mio-safe-top');return}
+ const safe=mioAdaptiveSafeTop();root.dataset.mioSafe=(on||safe.ios)&&safe.inset>0?'on':'off';root.style.setProperty('--mio-safe-top',safe.inset+'px');
+ if(!on&&root.dataset.mioSafe!=='on')return;
+ mioAdaptiveFrame=requestAnimationFrame(()=>{mioAdaptiveFrame=0;if(!view.classList.contains('on'))return;
+ const bar=view.id==='v-offline'?view.querySelector('.of-wrap > .of-top'):view.querySelector(':scope > .bar');if(!bar)return;
+ const r=bar.getBoundingClientRect(),limit=Math.max(80,Math.min(300,view.clientHeight*.45));if(!r.height)return;let need=r.height;
+ const controls=bar.querySelectorAll('button,[role="button"]');
+ const minTop=root.dataset.mioSafe==='on'?safe.inset+5:Math.max(0,r.top);
+ for(const el of controls){const c=getComputedStyle(el),q=el.getBoundingClientRect();if(c.display==='none'||c.visibility==='hidden'||!q.width||!q.height)continue;
+   const dy=Math.max(0,Math.ceil(minTop-q.top));if(dy>0){const tr=!c.translate||c.translate==='none'?'0px 0px':c.translate;const parts=tr.split(/\s+/);mioAdaptiveMoved.set(el,{value:el.style.getPropertyValue('translate'),priority:el.style.getPropertyPriority('translate')});el.style.setProperty('translate',(parts[0]||'0px')+' calc('+(parts[1]||'0px')+' + '+dy+'px)','important')}
+   const bottom=q.bottom+dy;if(bottom>r.bottom&&bottom-r.top<=limit)need=Math.max(need,bottom-r.top+5);
+ }
+ if(on){for(const el of bar.children){const c=getComputedStyle(el);if(c.display==='none'||c.visibility==='hidden')continue;const q=el.getBoundingClientRect();if(q.height&&q.bottom>r.bottom&&q.bottom-r.top<=limit)need=Math.max(need,q.bottom-r.top+4)}
+ for(const pseudo of ['::before','::after']){const c=getComputedStyle(bar,pseudo),top=parseFloat(c.top),height=parseFloat(c.height);if(c.content!=='none'&&c.content!=='normal'&&c.position==='absolute'&&Number.isFinite(top)&&Number.isFinite(height)&&top+height<=limit)need=Math.max(need,top+height+4)}}
  if(need>r.height+2)bar.style.setProperty('--mio-adaptive-header-min',Math.ceil(need)+'px');
  });
 }
-window.addEventListener('resize',()=>{if(S.cfg?.beautyAdaptive)mioAdaptiveApply()},{passive:true});
+window.addEventListener('resize',()=>mioAdaptiveApply(),{passive:true});
+window.addEventListener('orientationchange',()=>requestAnimationFrame(mioAdaptiveApply),{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)mioAdaptiveApply()});
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),ms||2600)}
 
 function pick(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';
@@ -7407,6 +7435,7 @@ function rCset(){
   <div class="is-h">美化</div>
   <div class="is-g">
     <div class="is-c"><span class="is-i" style="background:#ff2d55">${rpSvg('br')}</span><span class="is-t"><b>当前美化</b></span><select id="cs-css" class="is-sel"><option value="">默认</option>${S.themes.map(t=>`<option value="${t.id}"${cc.css===t.id?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
+    <div class="is-c"><span class="is-i" style="background:#34c759">↔</span><span class="is-t"><b>美化自适应</b><small>适配屏幕与安全区</small></span><span class="is-sw"><input type="checkbox" id="cs-beauty-adaptive" ${mioBeautyOn(cc)?'checked':''}><i></i></span></div>
     <div class="is-c is-tap" data-go="css"><span class="is-t"><b>管理美化</b><small>自己写 CSS，保存后在这里切换</small></span><span class="is-chev">${rpSvg('chr')}</span></div>
   </div>
   <div class="is-h">心声样式</div>
@@ -7436,6 +7465,7 @@ function rCset(){
   window.csWbSync(cc);
   $$('#cbody [data-sgb]').forEach(c=>c.onchange=()=>{const g=c.dataset.sgb;cc.stkGroups=c.checked?[...(cc.stkGroups||[]),g]:(cc.stkGroups||[]).filter(x=>x!==g);save()});
   $('#cs-css').onchange=e=>{cc.css=e.target.value;save()};
+  $('#cs-beauty-adaptive').onchange=e=>{cc.beautyAdaptive=e.target.checked;save();mioAdaptiveApply()};
   $('#cs-vc').onchange=e=>{cc.vcPreset=e.target.value;save()};
   $('#cs-bl').onchange=e=>{p.blocked=e.target.checked;save()};
   $('#cs-avatar-mode').onchange=e=>{cc.avatarMode=e.target.value;save()};
@@ -7903,7 +7933,7 @@ function rSettings(){
   const showSetting=k=>{settingsPage=k;$('#v-settings').classList.toggle('detail',k!=='main');$$('#v-settings .body').forEach(e=>e.style.display='none');const target=$('#settings-'+k);if(target)target.style.display='block';if(k==='api-log')mioRenderApiLogs();if(k==='font')fontUi();if(k==='prompt')rRolePrompt();if(k==='memory'){const mode=S.cfg.memoryMode||'traditional';$('#memory-mode-traditional').checked=mode==='traditional';$('#memory-mode-vector').checked=mode==='vector';$('#c-embedding-base').value=S.cfg.embeddingBase||'';$('#c-embedding-key').value=S.cfg.embeddingKey||'';$('#c-embedding-model').value=S.cfg.embeddingModel||'text-embedding-3-small';$('#ios-memory-mode').textContent=mode==='vector'?'向量记忆':'传统记忆';$('#vector-connection-card').style.display=mode==='vector'?'block':'none';$('#vector-retrieval-card').style.display=mode==='vector'?'block':'none';$('#c-memory-topk').value=S.cfg.memoryTopK||12;$('#c-memory-minscore').value=S.cfg.memoryMinScore||0.4}$('#v-settings .bar h2').textContent=k==='main'?'设置':({'profile':'我的资料','appearance':'外观','font':'Global Font','innervoice':'心声预设','api':'模型与 API','api-log':'API Usage Log','imageapi':'生图 API','data':'数据与备份','prompt':'AI 扮演提示词','memory':'记忆模式','voice':'语音接入（MiniMax）','system':'系统（保活与通知）'}[k]||'设置');if(k==='voice'){const en=$('#c-voice-enabled');if(en)en.checked=!!S.cfg.voiceEnabled;const v=[['c-voice-base','voiceBase','https://api.minimax.io/v1'],['c-voice-key','voiceKey',''],['c-voice-group','voiceGroupId',''],['c-voice-model','voiceModel','speech-02-turbo'],['c-voice-id','voiceId','female-shaonv'],['c-voice-speed','voiceSpeed',1],['c-voice-vol','voiceVol',1],['c-voice-pitch','voicePitch',0]];v.forEach(([id,key,def])=>{const el=$('#'+id);if(el)el.value=S.cfg[key]??def})}};
   $$('#v-settings [data-setting-section]').forEach(b=>b.onclick=()=>showSetting(b.dataset.settingSection));
   const openProfile=$('#open-settings-profile');if(openProfile)openProfile.onclick=()=>{showSetting('profile')};
-  showSetting(settingsPage||'main');mioAdaptiveApply();$('#mio-adaptive-toggle').onclick=()=>{S.cfg.beautyAdaptive=!S.cfg.beautyAdaptive;mioAdaptiveApply();save();toast(S.cfg.beautyAdaptive?'美化自适应已开启':'美化自适应已关闭')};
+  showSetting(settingsPage||'main');
   {const c=S.cfg;$('#c-vision-enabled').checked=!!c.visionEnabled;$('#c-vision-base').value=c.visionBase||'';$('#c-vision-key').value=c.visionKey||'';$('#c-vision-model').value=c.visionModel||'';
    const read=()=>({visionEnabled:$('#c-vision-enabled').checked,visionBase:$('#c-vision-base').value.trim().replace(/\/+$/,''),visionKey:$('#c-vision-key').value.trim(),visionModel:$('#c-vision-model').value.trim()});
    $('#save-visionapi').onclick=()=>{const v=read();if(v.visionEnabled&&(!/^https:\/\//i.test(v.visionBase)||!v.visionKey||!v.visionModel))return toast('请完整填写 HTTPS 地址、Key 和模型');Object.assign(c,v);mioVisionCache.clear();save();toast('识图设置已保存')};
@@ -14942,6 +14972,14 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 </script>
 
 <style id="mio-adaptive-beauty-css">
+/* Move the entire header below the physical status area, even for themes with absolute controls. */
+html[data-mio-safe="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat,#v-offline).on{top:var(--app-top,0px)!important;padding-top:var(--mio-safe-top,0px)!important;box-sizing:border-box!important}
+html[data-mio-safe="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar{--sat:0px;position:relative!important;inset:auto!important;flex:0 0 auto!important;min-height:var(--mio-adaptive-header-min,0px)!important}
+html[data-mio-safe="on"] body #v-offline.on .of-wrap > .of-top{--sat:0px;position:relative!important;inset:auto!important;flex:0 0 auto!important;min-height:max(66px,var(--mio-adaptive-header-min,0px))!important}
+html[data-mio-adaptive="on"] body #v-chat.on #sbar{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;align-items:center!important}
+html[data-mio-adaptive="on"] body #v-chat.on #sq{min-width:0!important;flex:1 1 0!important}
+html[data-mio-adaptive="on"] body #v-chat.on #sx{white-space:nowrap!important;flex:0 0 auto!important;width:auto!important}
+
 /* Opt-in layout constraints; original themes are never rewritten. */
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;overflow:hidden!important}
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar{box-sizing:border-box!important;position:relative!important;inset:auto!important;flex:0 0 auto!important;max-width:100%!important;min-height:var(--mio-adaptive-header-min,0px)!important;margin-inline:auto!important}
