@@ -5853,8 +5853,8 @@ window.addEventListener('message',async ev=>{
  const id=String(d.id||'');const category=String(d.category||'');const sourceFiles=Array.isArray(d.files)?d.files:[];const publishSync=d.purpose==='publish-sync'||!d.post_id;const files=publishSync?sourceFiles.filter(f=>!(/^video\//i.test(f?.type||'')||/\.(mp4|mov|m4v|webm|avi|mkv|mpeg|mpg|3gp|ogv|wmv|flv)$/i.test(f?.name||''))):sourceFiles;
  const respond=payload=>ev.source.postMessage({type:'echo:warehouse-result',id,...payload},FANFAN_ORIGIN);
  if(islandImportBusy){respond({ok:false,error:'另一组文件正在导入，请稍后再试'});return}
- if(!id||!files.length||files.length>100||!islandImportKind(category)){respond({ok:false,error:'此作品没有可直接导入的文件或分区不受支持'});return}
- if(publishSync){islandImportBusy=true;try{const R=RPO();if(R.works.some(w=>w.islandPostId===id)){respond({ok:true,summary:'作品已在我的仓库'});return}const packed=[],failed=[];for(const file of files){try{packed.push(await xrReadFile(file))}catch(err){failed.push(String(err.message||err))}}if(!packed.length)throw Error(failed[0]||'没有兼容附件');const kind=islandImportKind(category),cat=XR_CATS.some(c=>c[0]===kind)?kind:'other';const w={id:uid(),islandPostId:id,ts:Date.now(),title:String(d.title||'小岛作品'),author:String(d.nick||'岛民'),cat,desc:String(d.body||''),files:packed};R.works.unshift(w);try{if(await save()===false)throw Error('仓库保存失败')}catch(err){R.works=R.works.filter(x=>x!==w);throw err}if($('#v-repo')?.classList.contains('on'))repoRender();respond({ok:true,summary:'已保存到我的仓库'+(failed.length?'，'+failed.length+' 个附件超出仓库限制':'')});toast('已保存到我的仓库')}catch(err){respond({ok:false,error:String(err.message||err)})}finally{islandImportBusy=false}return}
+ if(!id||(!publishSync&&!files.length)||files.length>100||!islandImportKind(category)){respond({ok:false,error:'此作品没有可直接导入的文件或分区不受支持'});return}
+ if(publishSync){islandImportBusy=true;try{const R=RPO(),kind=islandWarehouseCategory(category),cat=XR_CATS.some(c=>c[0]===kind)?kind:'other';const existing=R.works.find(w=>w.islandPostId===id);const packed=[],failed=[];for(const file of files){try{packed.push(await xrReadFile(file))}catch(err){failed.push(String(err.message||err))}}const w={id:existing?.id||uid(),islandPostId:id,islandCategory:category,ts:existing?.ts||Date.now(),title:String(d.title||'小岛作品'),author:String(d.nick||'岛民'),cat,desc:String(d.body||''),files:packed};const old=R.works.slice();if(existing){if(!packed.length&&existing.files?.length)w.files=existing.files;R.works=R.works.map(v=>v===existing?{...v,...w}:v)}else R.works.unshift(w);try{if(await save()===false)throw Error('仓库保存失败')}catch(err){R.works=old;throw err}XRS.tab='mine';XRS.cat=cat;XRS.q='';if($('#v-repo')?.classList.contains('on'))repoRender();const summary='已保存到我的仓库 · '+xrCatName(cat)+(failed.length?'（'+failed.length+' 个附件超出仓库限制，仍保留在小岛）':'');respond({ok:true,summary,skipped:failed.length});toast(summary)}catch(err){respond({ok:false,error:String(err.message||err)})}finally{islandImportBusy=false}return}
 islandImportBusy=true;let imported=0,skipped=0;const results=[];
  try{for(let i=0;i<files.length;i++){const file=files[i],name=String(file?.name||'附件').slice(0,180);try{const r=await islandImportFile(file,category,d.title);if(r?.cancel){results.push({index:i,name,status:'cancelled',error:'已取消导入'});continue}if(r?.bad)throw Error(r.bad);const n=Number(r?.n)||0,skip=Number(r?.skip)||0;if(!n&&!skip)throw Error('没有可导入的内容');imported+=n;skipped+=skip;results.push({index:i,name,status:n?'imported':'skipped',n,skip,note:r?.note||''})}catch(err){results.push({index:i,name,status:'failed',error:String(err?.message||'导入失败')})}}
  if(imported>0){const saved=await save();if(saved===false)throw Error('保存失败，请检查水汪汪的本地存储')}
@@ -11646,7 +11646,8 @@ function xkToChat(card,n){const th=card.th.slice(0,n||card.th.length);const c=XK
 /* ===== /心迹 ===== */
 /* ===== 仓库：作品上传 / 分区导入 / 各模块导出导入 ===== */
 const XR={};
-const XR_CATS=[['world','世界书'],['preset','预设'],['persona','人设'],['sticker','表情包'],['chat','聊天美化'],['voice','心声美化'],['offline','线下美化'],['other','其他']];
+const XR_CATS=[['world','世界书'],['preset','预设'],['persona','人设'],['sticker','表情包'],['chat','聊天美化'],['voice','心声美化'],['offline','线下美化'],['desktop','桌面美化'],['widget','组件美化'],['persona-abyss','角色卡 / 深渊区'],['voice-abyss','心声美化 / 深渊区'],['other','其他']];
+const islandWarehouseCategory=c=>({'角色卡 / 深渊区':'persona-abyss','心声美化 / 深渊区':'voice-abyss'})[c]||islandImportKind(c);
 const xrCatName=k=>(XR_CATS.find(c=>c[0]===k)||['','其他'])[1];
 const XR_TEXT=/\.(txt|md|markdown|json|css|html?|csv|xml|ya?ml|js|log|srt|text)$/i;
 const XR_MAX=3*1024*1024;
@@ -12144,7 +12145,7 @@ function xrAliasForm(first){const wrap=$('#v-repo .of-wrap');if(!wrap)return;con
  g('#xr-aav').onclick=()=>xrAvPick(u=>{d.avatar=u;drawAv()});
  if(!first)g('#xr-ax').onclick=()=>ov.remove();
  g('#xr-as').onclick=()=>{const n=d.name.trim();if(!n)return toast('先填写马甲昵称');RPO().alias={name:n.slice(0,20),avatar:d.avatar};save();ov.remove();repoRender();toast(first?'马甲已设置':'已保存')}}
-function xrList(){if(XRS.tab==='plaza')return xrPlaza();const box=$('#xr-list');if(!box)return;const all=RPO().works,q=XRS.q.trim().toLowerCase();
+function xrList(){if(XRS.tab==='plaza')return xrPlaza();const box=$('#xr-list');if(!box)return;const all=RPO().works,q=XRS.q.trim().toLowerCase();for(const w of all){if(w.islandCategory){const k=islandWarehouseCategory(w.islandCategory);if(XR_CATS.some(c=>c[0]===k))w.cat=k}}
  const ws=all.filter(w=>(XRS.cat==='all'||w.cat===XRS.cat)&&(!q||((w.title||'')+' '+(w.author||'')).toLowerCase().includes(q))).sort((a,b)=>(b.ts||0)-(a.ts||0));
  if(!ws.length){box.innerHTML='<div class="of-empty">'+(all.length?'没有符合条件的作品':'仓库还是空的<br>点右上角「＋ 上传」放入第一个作品<br><small>也可以在「···」里导入别人分享的作品包</small>')+'</div>';return}
  box.innerHTML='<div class="xr-fls">'+ws.map((w,i)=>xrCard(w.pub?Object.assign({},w,{likes:w.pub.likes||0,liked:!!w.pub.liked}):w,xrAlias(),ws.length-i)).join('')+'</div>';
