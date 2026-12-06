@@ -3131,6 +3131,7 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
     <button class="ios-account row" id="open-settings-profile" type="button" style="width:100%;text-align:left"><div class="av" id="m-av"></div><div><p id="ios-name">My Profile</p><small>Avatar, account and bio</small></div><span class="chev">›</span></button>
     <div class="ios-group">
       <button class="ios-row" data-setting-section="appearance"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></span><span>Appearance</span><span class="ios-value" id="ios-theme">Light</span><span class="chev">›</span></button>
+      <button class="ios-row" id="mio-adaptive-toggle" type="button" role="switch" aria-checked="false"><span class="ios-icon" aria-hidden="true">↔</span><span>美化自适应</span><span class="ios-value" id="mio-adaptive-state">关闭</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="font"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 19 9 5l6 14M5 14h8M16 19l4-9 4 9m-6-3h5"/></svg></span><span>Global Font</span><span class="ios-value" id="ios-global-font">System Default</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="innervoice"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10h8M8 13h5"/></svg></span><span>Inner Voice</span><span class="chev">›</span></button>
       <button class="ios-row" data-setting-section="api-log"><span class="ios-icon" aria-hidden="true">≡</span><span>API Usage Log</span><span class="chev">›</span></button><button class="ios-row" data-setting-section="api"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg></span><span>Models & API</span><span class="chev">›</span></button><button class="ios-row" data-setting-section="imageapi"><span class="ios-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3.5 3 3-4 4.5 6"/></svg></span><span>Image Generation API</span><span class="chev">›</span></button>
@@ -3865,8 +3866,23 @@ const av=p=>p&&p.avatar?`<img src="${p.avatar}" alt="">`:esc(((p&&p.name)||'?')[
 const hm=t=>new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
 const ago=t=>new Date(t).toDateString()===new Date().toDateString()?hm(t):(new Date(t).getMonth()+1)+'/'+new Date(t).getDate();
 function applyTheme(){const d=S.theme==='dark'||(S.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);
-  document.documentElement.dataset.theme=d?'dark':'light'}
+  document.documentElement.dataset.theme=d?'dark':'light';mioAdaptiveApply()}
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>S.theme==='auto'&&applyTheme());
+let mioAdaptiveFrame=0;
+function mioAdaptiveApply(){
+ const on=!!S.cfg?.beautyAdaptive;document.documentElement.dataset.mioAdaptive=on?'on':'off';
+ const btn=document.getElementById('mio-adaptive-toggle'),label=document.getElementById('mio-adaptive-state');if(btn)btn.setAttribute('aria-checked',String(on));if(label)label.textContent=on?'开启':'关闭';
+ if(mioAdaptiveFrame)cancelAnimationFrame(mioAdaptiveFrame);
+ for(const bar of document.querySelectorAll('.view > .bar'))bar.style.removeProperty('--mio-adaptive-header-min');
+ if(!on)return;
+ mioAdaptiveFrame=requestAnimationFrame(()=>{mioAdaptiveFrame=0;const view=document.querySelector('#v-chat.on,#v-mio-group.on,#v-mio-online-chat.on'),bar=view?.querySelector(':scope > .bar');if(!bar)return;
+ const r=bar.getBoundingClientRect(),limit=Math.min(260,Math.max(80,view.clientHeight*.38));if(!r.height||r.height>limit)return;let need=r.height;
+ for(const el of bar.children){const c=getComputedStyle(el);if(c.display==='none'||c.visibility==='hidden')continue;const q=el.getBoundingClientRect();if(q.height&&q.bottom>r.bottom&&q.bottom-r.top<=limit)need=Math.max(need,q.bottom-r.top+4)}
+ for(const pseudo of ['::before','::after']){const c=getComputedStyle(bar,pseudo),top=parseFloat(c.top),height=parseFloat(c.height);if(c.content!=='none'&&c.content!=='normal'&&c.position==='absolute'&&Number.isFinite(top)&&Number.isFinite(height)&&top+height<=limit)need=Math.max(need,top+height+4)}
+ if(need>r.height+2)bar.style.setProperty('--mio-adaptive-header-min',Math.ceil(need)+'px');
+ });
+}
+window.addEventListener('resize',()=>{if(S.cfg?.beautyAdaptive)mioAdaptiveApply()},{passive:true});
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),ms||2600)}
 
 function pick(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';
@@ -5779,7 +5795,7 @@ const R={iff:()=>iffRender(),mcp:()=>mcpRender(),preset:()=>prRender(),offline:(
 function go(v,push=true){if(!R[v])return;if(v==='chat'&&!P(cur))return;if(v==='chat')S.cfg.lastChat=cur;if(v==='settings'&&stack[stack.length-1]!=='settings')settingsPage='main';if(v!=='chat')$('#ucss').textContent='';if(v!=='offline'){const oe=document.getElementById('ofcss');if(oe)oe.textContent=''}
   if(v!=='mio-group'){const gs=$('#mio-group-theme'),gb=$('#mio-group-base');if(gs)gs.textContent='';if(gb)gb.disabled=true}
   if(v!=='mio-online-chat')window.mioOnlineLeave?.();
-  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));if(push)stack.push(v);R[v]()}
+  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));if(push)stack.push(v);R[v]();mioAdaptiveApply()}
 function back(){if(stack[stack.length-1]==='cset'&&csetPage==='memory'){csetPage='main';rCset();return}if(stack[stack.length-1]==='settings'&&settingsPage!=='main'){settingsPage='main';rSettings();return}stack.pop();go(stack[stack.length-1]||'home',false)}
 document.addEventListener('click',e=>{
   const q=s=>e.target.closest(s);let x;
@@ -6035,6 +6051,17 @@ function rApp(){
   if(T===0){window.mioContactNotices?.();window.mioRenderContactGroups?.()}
   if(T===0)$('#mio-chat-manage').onclick=()=>iosSheet({title:'管理',items:[{label:'联系人管理',run:()=>go('personas')},{label:'群聊',run:mioGroupList},{label:'联机',run:()=>{try{initMioOnline();if(!window.mioOnlineOpen)return toast('联机模块加载失败，请刷新页面后重试');window.mioOnlineOpen()}catch(e){toast('联机打开失败：'+e.message)}}}]});
 }
+/* Long-press a role row without invoking the normal profile click. */
+(()=>{const list=document.getElementById('abody');if(!list)return;let hold=0,press=null,suppress=null;
+ const cancel=()=>{clearTimeout(hold);hold=0;press=null};
+ const rowOf=e=>{const row=e.target.closest?.('.row[data-prof]');return T===0&&row&&list.contains(row)&&row.dataset.prof!=='me'&&P(row.dataset.prof)?.boundUser===S.activeUserProfile&&!e.target.closest('button')?row:null};
+ const open=row=>{const id=row.dataset.prof,p=P(id);if(!p)return;suppress={row,until:Date.now()+1000};cancel();iosSheet({title:p.name,items:[{label:'清空当前美化',run:()=>{if(P(id)?.boundUser!==S.activeUserProfile)return;CC(id).css='';save();if(cur===id&&document.getElementById('v-chat').classList.contains('on'))draw();toast('已恢复默认聊天美化')}}]})};
+ list.addEventListener('pointerdown',e=>{cancel();const row=rowOf(e);if(!row||e.button!==0)return;press={row,x:e.clientX,y:e.clientY,pointer:e.pointerId};hold=setTimeout(()=>{if(press)open(press.row)},520)});
+ list.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.pointer&&(Math.abs(e.clientX-press.x)>9||Math.abs(e.clientY-press.y)>9))cancel()},{passive:true});
+ for(const event of ['pointerup','pointercancel','pointerleave','scroll'])list.addEventListener(event,cancel,{passive:true});
+ list.addEventListener('contextmenu',e=>{const row=rowOf(e);if(row){e.preventDefault();e.stopPropagation();if(!suppress||suppress.row!==row||Date.now()>suppress.until)open(row)}});
+ list.addEventListener('click',e=>{if(suppress&&Date.now()<suppress.until&&suppress.row.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();suppress=null}},true);
+})();
 function feedIcon(name){
   const paths={back:'<path d="m15 18-6-6 6-6"/>',phone:'<path d="M5 3.8 8.3 3l2.1 4.8-2 1.7a15 15 0 006.1 6.1l1.7-2 4.8 2.1-.8 3.3a2 2 0 01-2 1.5C10.1 20.5 3.5 13.9 3.5 5.8A2 2 0 015 3.8Z"/>',more:'<circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/>',user:'<circle cx="12" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M4 21c.5-4.5 3.4-7 8-7s7.5 2.5 8 7" fill="currentColor" stroke="none"/>',comment:'<path d="M4 5h16v12H9l-5 3z"/>',gear:'<path d="M9.65 3.2h4.7l.55 2.2c.65.2 1.25.55 1.8 1l2.1-.7 2.35 4.05-1.65 1.55c.1.65.1 1.3 0 1.95l1.65 1.55-2.35 4.05-2.1-.7c-.55.45-1.15.8-1.8 1l-.55 2.2h-4.7l-.55-2.2c-.65-.2-1.25-.55-1.8-1l-2.1.7-2.35-4.05 1.65-1.55a6.4 6.4 0 0 1 0-1.95L2.85 9.75 5.2 5.7l2.1.7c.55-.45 1.15-.8 1.8-1Z"/><circle cx="12" cy="12.25" r="3.05"/>',sticker:'<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><path d="M8 15c2 2 6 2 8 0"/>'};
   return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="${name==='phone'||name==='user'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]||''}</svg>`
@@ -6595,7 +6622,7 @@ function draw(){
   if(!h.length&&p.greet){h.push({role:'assistant',content:p.greet,t:Date.now()});save()}
   if(mioStampReads(h,m=>m.role==='user'))save();
   const blocked=mioBlocked(p);$('#ta').placeholder=blocked?mioBlockedNotice(p):'输入一条信息';
-  $('#ctitle').textContent=busy?'对方正在输入...':((CC(cur).roleNote||'').trim()||p.name);const roleNote=$('#chat-role-note');if(roleNote)roleNote.textContent='';$('#ucss').textContent=(S.themes.find(t=>t.id===CC(cur).css)||{}).css||'';sIcon();srch(0);
+  $('#ctitle').textContent=busy?'对方正在输入...':((CC(cur).roleNote||'').trim()||p.name);const roleNote=$('#chat-role-note');if(roleNote)roleNote.textContent='';$('#ucss').textContent=(S.themes.find(t=>t.id===CC(cur).css)||{}).css||'';mioAdaptiveApply();sIcon();srch(0);
   const box=$('#msgs');const _keepTop=box.scrollTop;box.innerHTML='';
   if(multiSelectMode){const bar=document.createElement('div');bar.className='msg-selectbar';bar.innerHTML=`<span>已选 ${selectedMsgIndices.size} 条</span><button type="button" data-ms-all>全选</button><button type="button" data-ms-forward>转发</button><button type="button" data-ms-shot>截图</button><button type="button" data-ms-fav>收藏</button><button type="button" class="danger" data-ms-delete>删除</button><button type="button" data-ms-cancel>取消</button>`;box.appendChild(bar);}
   const day=t=>new Date(t).toDateString();
@@ -7831,7 +7858,7 @@ function rSettings(){
   const showSetting=k=>{settingsPage=k;$('#v-settings').classList.toggle('detail',k!=='main');$$('#v-settings .body').forEach(e=>e.style.display='none');const target=$('#settings-'+k);if(target)target.style.display='block';if(k==='api-log')mioRenderApiLogs();if(k==='font')fontUi();if(k==='prompt')rRolePrompt();if(k==='memory'){const mode=S.cfg.memoryMode||'traditional';$('#memory-mode-traditional').checked=mode==='traditional';$('#memory-mode-vector').checked=mode==='vector';$('#c-embedding-base').value=S.cfg.embeddingBase||'';$('#c-embedding-key').value=S.cfg.embeddingKey||'';$('#c-embedding-model').value=S.cfg.embeddingModel||'text-embedding-3-small';$('#ios-memory-mode').textContent=mode==='vector'?'向量记忆':'传统记忆';$('#vector-connection-card').style.display=mode==='vector'?'block':'none';$('#vector-retrieval-card').style.display=mode==='vector'?'block':'none';$('#c-memory-topk').value=S.cfg.memoryTopK||12;$('#c-memory-minscore').value=S.cfg.memoryMinScore||0.4}$('#v-settings .bar h2').textContent=k==='main'?'设置':({'profile':'我的资料','appearance':'外观','font':'Global Font','innervoice':'心声预设','api':'模型与 API','api-log':'API Usage Log','imageapi':'生图 API','data':'数据与备份','prompt':'AI 扮演提示词','memory':'记忆模式','voice':'语音接入（MiniMax）','system':'系统（保活与通知）'}[k]||'设置');if(k==='voice'){const en=$('#c-voice-enabled');if(en)en.checked=!!S.cfg.voiceEnabled;const v=[['c-voice-base','voiceBase','https://api.minimax.io/v1'],['c-voice-key','voiceKey',''],['c-voice-group','voiceGroupId',''],['c-voice-model','voiceModel','speech-02-turbo'],['c-voice-id','voiceId','female-shaonv'],['c-voice-speed','voiceSpeed',1],['c-voice-vol','voiceVol',1],['c-voice-pitch','voicePitch',0]];v.forEach(([id,key,def])=>{const el=$('#'+id);if(el)el.value=S.cfg[key]??def})}};
   $$('#v-settings [data-setting-section]').forEach(b=>b.onclick=()=>showSetting(b.dataset.settingSection));
   const openProfile=$('#open-settings-profile');if(openProfile)openProfile.onclick=()=>{showSetting('profile')};
-  showSetting(settingsPage||'main');
+  showSetting(settingsPage||'main');mioAdaptiveApply();$('#mio-adaptive-toggle').onclick=()=>{S.cfg.beautyAdaptive=!S.cfg.beautyAdaptive;mioAdaptiveApply();save();toast(S.cfg.beautyAdaptive?'美化自适应已开启':'美化自适应已关闭')};
   {const c=S.cfg;$('#c-vision-enabled').checked=!!c.visionEnabled;$('#c-vision-base').value=c.visionBase||'';$('#c-vision-key').value=c.visionKey||'';$('#c-vision-model').value=c.visionModel||'';
    const read=()=>({visionEnabled:$('#c-vision-enabled').checked,visionBase:$('#c-vision-base').value.trim().replace(/\/+$/,''),visionKey:$('#c-vision-key').value.trim(),visionModel:$('#c-vision-model').value.trim()});
    $('#save-visionapi').onclick=()=>{const v=read();if(v.visionEnabled&&(!/^https:\/\//i.test(v.visionBase)||!v.visionKey||!v.visionModel))return toast('请完整填写 HTTPS 地址、Key 和模型');Object.assign(c,v);mioVisionCache.clear();save();toast('识图设置已保存')};
@@ -12288,7 +12315,7 @@ function mioGroupRender(){
  if(mioStampReads(g.msgs,m=>m.pid==='me'))save();
  const theme=(S.themes||[]).find(t=>t.id===g.css),wall=g.wall||S.chatWall||'';
  let st=$('#mio-group-theme');if(!st){st=document.createElement('style');st.id='mio-group-theme';document.head.appendChild(st)}
- st.textContent=mioChatCss(g.customCss||theme?.css||'');
+ st.textContent=mioChatCss(g.customCss||theme?.css||'');mioAdaptiveApply();
  root.style.backgroundImage=wall?'url("'+String(wall).replace(/"/g,'%22')+'")':'';root.style.backgroundSize='cover';root.style.backgroundPosition='center';root.classList.toggle('has-wall',!!wall);
  box.style.setProperty('--chat-font-size',(Number(g.fontSize)||14)+'px');
  $('#gc-title').textContent=g.name+' ('+(mioMembers(g).length+1)+')'+(g.anonymous?' · 匿名':'');
@@ -14867,6 +14894,26 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 (()=>{const key='miao-credits-acknowledged-v3',dialog=document.getElementById('miao-credits'),button=document.getElementById('miao-credits-open');let acknowledged=false;try{acknowledged=localStorage.getItem(key)==='1'}catch(_){}const show=()=>{if(!dialog.open){dialog.querySelector('.miao-credit-scroll').scrollTop=0;dialog.showModal()}};dialog.addEventListener('cancel',e=>e.preventDefault());dialog.addEventListener('close',()=>{if(dialog.returnValue==='acknowledged'){acknowledged=true;try{localStorage.setItem(key,'1')}catch(_){}}});button.addEventListener('click',show);const first=()=>{if(!acknowledged)show()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',first,{once:true});else first()})();
 </script>
 
+<style id="mio-adaptive-beauty-css">
+/* Opt-in layout constraints; original themes are never rewritten. */
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;overflow:hidden!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar{box-sizing:border-box!important;position:relative!important;inset:auto!important;flex:0 0 auto!important;max-width:100%!important;min-height:var(--mio-adaptive-header-min,0px)!important;margin-inline:auto!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > :is(#msgs,#gc-msgs,#net-msgs){box-sizing:border-box!important;position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;min-width:0!important;max-width:100%!important;overflow-x:hidden!important;overflow-y:auto!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > :is(#inp,#gc-inp,#net-inp){box-sizing:border-box!important;position:relative!important;inset:auto!important;flex:0 0 auto!important;min-width:0!important;max-width:100%!important;margin-inline:auto!important;transform:none!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) .r{box-sizing:border-box!important;min-width:0!important;max-width:100%!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) :is(.col,.bw,.m){box-sizing:border-box!important;min-width:0!important;overflow-wrap:anywhere}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) .col{flex-shrink:1!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) :is(.bw,.m){max-width:100%!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) .m img{max-width:100%!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#inp,#gc-inp,#net-inp) .ib{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;flex-shrink:1!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#ta,#gc-ta,#net-ta){min-width:0!important;max-width:100%!important}
+html[data-mio-adaptive="on"] body #v-offline.on :is(.of-wrap,.of-body,.of-list,.of-in){box-sizing:border-box!important;min-width:0!important;max-width:100%!important}
+html[data-mio-adaptive="on"] body #v-offline.on :is(.of-wrap,.of-body,.of-list){min-height:0!important}
+html[data-mio-adaptive="on"] body #v-offline.on .of-list{flex:1 1 0!important;overflow-y:auto!important;overflow-x:hidden!important}
+html[data-mio-adaptive="on"] body #v-offline.on :is(.of-b,.of-scene-art){max-width:100%!important;overflow-wrap:anywhere}
+html[data-mio-adaptive="on"] body #v-offline.on .of-in{position:relative!important;inset:auto!important;flex:0 0 auto!important}
+#v-app #abody .row[data-prof]:not([data-prof="me"]){-webkit-touch-callout:none;touch-action:pan-y}
+</style>
 <style id="mio-chat-keyboard-viewport">
 html.mio-chat-keyboard body :is(#v-chat,#v-offline,#v-mio-group,#v-mio-online-chat).on{
  position:fixed!important;top:var(--app-top,0px)!important;bottom:auto!important;height:var(--app-h,100dvh)!important;max-height:var(--app-h,100dvh)!important;min-height:0!important;box-sizing:border-box!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;
