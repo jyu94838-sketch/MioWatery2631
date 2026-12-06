@@ -3874,13 +3874,14 @@ var mioAdaptiveFrame=0;
 const mioAdaptiveMoved=new Map();
 function mioBeautyOn(state){return state?.beautyAdaptive??S.cfg?.beautyAdaptive??false}
 function mioAdaptiveSafeTop(){
- const ua=navigator.userAgent||'',ios=/iP(hone|ad|od)/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+ const ua=navigator.userAgent||'',ios=/iP(hone|ad|od)/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/i.test(ua);
  const probe=document.createElement('div');probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:var(--sat,env(safe-area-inset-top,0px))';document.body.appendChild(probe);
  let inset=parseFloat(getComputedStyle(probe).paddingTop)||0;probe.remove();
  const standalone=!!navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches;
  const full=screen.height&&window.innerHeight>=screen.height-80;
  if(ios&&window.innerHeight>window.innerWidth&&(standalone||full)&&inset<20)inset=54;
- return {inset,ios}
+ if(android&&window.innerHeight>window.innerWidth&&inset<1&&(standalone||full)){let manual='auto';try{manual=localStorage.getItem('xsj_sat')||'auto'}catch(_){}if(manual==='auto')inset=28}
+ return {inset,ios,android}
 }
 function mioAdaptiveRestore(){
  for(const [el,prev] of mioAdaptiveMoved){if(prev.value)el.style.setProperty('translate',prev.value,prev.priority);else el.style.removeProperty('translate')}
@@ -3894,15 +3895,15 @@ function mioAdaptiveApply(){
  mioAdaptiveRestore();
  for(const bar of document.querySelectorAll('.view > .bar,#v-offline .of-top'))bar.style.removeProperty('--mio-adaptive-header-min');
  if(!view){root.dataset.mioSafe='off';root.style.removeProperty('--mio-safe-top');return}
- const safe=mioAdaptiveSafeTop();root.dataset.mioSafe=(on||safe.ios)&&safe.inset>0?'on':'off';root.style.setProperty('--mio-safe-top',safe.inset+'px');
+ const safe=mioAdaptiveSafeTop();root.dataset.mioSafe=(on||safe.ios||safe.android)&&safe.inset>0?'on':'off';root.style.setProperty('--mio-safe-top',safe.inset+'px');
  if(!on&&root.dataset.mioSafe!=='on')return;
  mioAdaptiveFrame=requestAnimationFrame(()=>{mioAdaptiveFrame=0;if(!view.classList.contains('on'))return;
  const bar=view.id==='v-offline'?view.querySelector('.of-wrap > .of-top'):view.querySelector(':scope > .bar');if(!bar)return;
  const r=bar.getBoundingClientRect(),limit=Math.max(80,Math.min(300,view.clientHeight*.45));if(!r.height)return;let need=r.height;
  const controls=bar.querySelectorAll('button,[role="button"]');
- const minTop=root.dataset.mioSafe==='on'?safe.inset+5:Math.max(0,r.top);
+ const minTop=root.dataset.mioSafe==='on'?safe.inset+5:Math.max(0,r.top),vr=view.getBoundingClientRect(),left=Math.max(0,vr.left)+6,right=Math.min(document.documentElement.clientWidth||window.innerWidth,vr.right)-6;
  for(const el of controls){const c=getComputedStyle(el),q=el.getBoundingClientRect();if(c.display==='none'||c.visibility==='hidden'||!q.width||!q.height)continue;
-   const dy=Math.max(0,Math.ceil(minTop-q.top));if(dy>0){const tr=!c.translate||c.translate==='none'?'0px 0px':c.translate;const parts=tr.split(/\s+/);mioAdaptiveMoved.set(el,{value:el.style.getPropertyValue('translate'),priority:el.style.getPropertyPriority('translate')});el.style.setProperty('translate',(parts[0]||'0px')+' calc('+(parts[1]||'0px')+' + '+dy+'px)','important')}
+   const dy=Math.max(0,Math.ceil(minTop-q.top)),dx=on&&q.width<=right-left?(q.left<left?Math.ceil(left-q.left):q.right>right?Math.floor(right-q.right):0):0;if(dx||dy){const tr=!c.translate||c.translate==='none'?'0px 0px':c.translate;const parts=tr.split(/\s+/);const x=/^-?[\d.]+(?:px|%)$/.test(parts[0]||'')?parts[0]:'0px',y=/^-?[\d.]+(?:px|%)$/.test(parts[1]||'')?parts[1]:'0px';mioAdaptiveMoved.set(el,{value:el.style.getPropertyValue('translate'),priority:el.style.getPropertyPriority('translate')});el.style.setProperty('translate','calc('+x+' + '+dx+'px) calc('+y+' + '+dy+'px)','important')}
    const bottom=q.bottom+dy;if(bottom>r.bottom&&bottom-r.top<=limit)need=Math.max(need,bottom-r.top+5);
  }
  if(on){for(const el of bar.children){const c=getComputedStyle(el);if(c.display==='none'||c.visibility==='hidden')continue;const q=el.getBoundingClientRect();if(q.height&&q.bottom>r.bottom&&q.bottom-r.top<=limit)need=Math.max(need,q.bottom-r.top+4)}
@@ -3912,6 +3913,7 @@ function mioAdaptiveApply(){
 }
 window.addEventListener('resize',()=>mioAdaptiveApply(),{passive:true});
 window.addEventListener('orientationchange',()=>requestAnimationFrame(mioAdaptiveApply),{passive:true});
+let mioAdaptViewportFrame=0;window.visualViewport?.addEventListener('resize',()=>{if(mioAdaptViewportFrame)cancelAnimationFrame(mioAdaptViewportFrame);mioAdaptViewportFrame=requestAnimationFrame(()=>{mioAdaptViewportFrame=0;mioAdaptiveApply()})},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)mioAdaptiveApply()});
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),ms||2600)}
 
@@ -14985,6 +14987,25 @@ html[data-mio-safe="on"] body #v-offline.on .of-wrap > .of-top{--sat:0px;positio
 html[data-mio-adaptive="on"] body #v-chat.on #sbar{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;align-items:center!important}
 html[data-mio-adaptive="on"] body #v-chat.on #sq{min-width:0!important;flex:1 1 0!important}
 html[data-mio-adaptive="on"] body #v-chat.on #sx{white-space:nowrap!important;flex:0 0 auto!important;width:auto!important}
+
+
+/* Android narrow screens and cutouts: keep layout in the measured viewport, not fixed theme canvas dimensions. */
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat,#v-offline).on{inset-inline:0!important;width:100%!important;min-width:0!important;max-width:100%!important;margin-inline:0!important;box-sizing:border-box!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > :is(.bar,#msgs,#gc-msgs,#net-msgs,#inp,#gc-inp,#net-inp,#sbar,#sres,#qbar){min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) .col{min-width:0!important;flex-shrink:1!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) :is(.m,.bw){min-width:0!important;overflow-wrap:anywhere!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) :is(img,video){max-width:100%!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#inp,#gc-inp,#net-inp){gap:clamp(4px,2vw,8px)!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#inp,#gc-inp,#net-inp) .ib{flex:1 1 0!important;min-width:0!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#ta,#gc-ta,#net-ta){flex:1 1 0!important;min-width:0!important;width:0!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#plus,#gc-plus,#net-plus,#smile,#send,#gc-send,#net-send){flex-shrink:0!important;max-width:48px!important}
+html[data-mio-adaptive="on"] body #v-offline.on :is(.of-wrap,.of-body,.of-list,.of-in){width:100%!important;min-width:0!important;max-width:100%!important}
+html[data-mio-adaptive="on"] body #v-offline.on .of-in :is(textarea,input){min-width:0!important;flex:1 1 0!important}
+@media (max-width:360px){
+ html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#inp,#gc-inp,#net-inp){padding-inline:6px!important}
+ html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs){padding-inline:8px!important}
+ html[data-mio-adaptive="on"] body #v-offline.on .of-list{padding-inline:12px!important}
+}
 
 /* Opt-in layout constraints; original themes are never rewritten. */
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;overflow:hidden!important}
