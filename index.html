@@ -2890,6 +2890,7 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
   <section class="view" id="v-crread"></section>
 <section class="view" id="v-couple"><div id="cp-root"></div></section>
 <style id="iff-css">
+[data-branch-edit]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
 #v-iff{background:#fff}#iff-root{width:100%;max-width:560px;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fff;color:#111;font-family:"Lucida Grande","Lucida Sans Unicode",Geneva,Verdana,"PingFang SC",sans-serif}
 .iff{padding:0 16px 40px}.iff button,.iff select{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:0;padding:0;text-align:inherit}
 .iff-nav{position:sticky;top:0;z-index:8;display:flex;justify-content:space-between;align-items:center;min-height:48px;white-space:nowrap;margin:0 -16px;padding:0 16px;background:#fff;border-bottom:1px solid rgba(0,0,0,.07);box-sizing:border-box}.iff-nav .tx{font-size:15px;min-height:44px;min-width:44px;padding:6px 8px;letter-spacing:.04em}.iff-nav .iff-nav-back{display:flex;align-items:center;gap:5px;letter-spacing:0;padding-left:0}.iff-nav .iff-nav-back i{font:28px/1 sans-serif;font-style:normal}#iff-root{scroll-padding-top:54px}
@@ -3765,7 +3766,7 @@ function ofWbView(cb){
 }
 function ofFanView(){
   const d=ofD(),o=ofS(),sub=o.fanSub==='fav'?'fav':'gen',box=$('#of-body');
-  const card=(x,fav)=>`<div class="of-card" data-id="${x.id}"><h3>${esc(x.titleOr||x.title||'无题')}</h3>${x.titleOr&&x.title&&d.showTr!==false?`<small>${esc(x.title)}</small><br>`:''}<small>${x.createdAt?new Date(x.createdAt).toLocaleString('zh-CN',{hour12:false}):''}${x.theme?' · '+esc(x.theme):''}</small><div class="of-b">${ofRich(x.body)}</div><div class="of-ops"><button class="of-mini" data-a="fav" type="button">${d.fav.some(f=>f.id===x.id)?'取消收藏':'收藏'}</button><button class="of-mini" data-a="copy" type="button">复制</button>${fav?'':'<button class="of-mini" data-a="redo" type="button">重回</button><button class="of-mini" data-a="del" type="button">删除</button>'}</div></div>`;
+  const card=(x,fav)=>`<div class="of-card" data-id="${x.id}"><h3>${esc(x.titleOr||x.title||'无题')}</h3>${x.titleOr&&x.title&&d.showTr!==false?`<small>${esc(x.title)}</small><br>`:''}<small>${x.createdAt?new Date(x.createdAt).toLocaleString('zh-CN',{hour12:false}):''}${x.theme?' · '+esc(x.theme):''}</small><div class="of-b" data-branch-edit="fan" data-fan-id="${esc(x.id)}" data-fan-copy="${fav?'1':'0'}">${ofRich(x.body)}</div><div class="of-ops"><button class="of-mini" data-a="fav" type="button">${d.fav.some(f=>f.id===x.id)?'取消收藏':'收藏'}</button><button class="of-mini" data-a="copy" type="button">复制</button>${fav?'':'<button class="of-mini" data-a="redo" type="button">重回</button><button class="of-mini" data-a="del" type="button">删除</button>'}</div></div>`;
   const favItem=x=>`<button class="of-fi" type="button" data-fid="${x.id}"><i class="of-fi-i"><b></b></i><span class="of-fi-t"><b>${esc(x.titleOr||x.title||'无题')}</b><small>${x.createdAt?new Date(x.createdAt).toLocaleDateString('zh-CN'):''}　·　${x.theme?esc(String(x.theme).slice(0,16)):'自由发挥'}　·　${ofZh(x.body).replace(/\s/g,'').length}字</small></span><span class="of-fi-c">›</span></button>`;
   const openFav=id=>{const x=d.fav.find(i=>i.id===id),w=$('#v-offline .of-wrap');if(!x||!w)return;const ov=document.createElement('div');ov.className='of-ov';
     ov.innerHTML=`<div class="of-top"><h1><button class="of-bk" id="of-ovx" type="button">番外</button></h1></div><div class="of-fan">${card(x,1)}</div>`;
@@ -7529,6 +7530,7 @@ function fsEditor(o){
   ta.oninput=()=>{if(o.onInput)o.onInput(ta.value)};
   const close=()=>{if(vv){vv.removeEventListener('resize',fit);vv.removeEventListener('scroll',fit)}el.remove();if(o.onClose)o.onClose(ta.value)};
   el.querySelector('[data-x]').onclick=close;
+  if(o.onCancel){const cancel=document.createElement('button');cancel.type='button';cancel.textContent='取消';cancel.onclick=()=>{if(vv){vv.removeEventListener('resize',fit);vv.removeEventListener('scroll',fit)}el.remove();o.onCancel()};el.querySelector('.fsed-bar').prepend(cancel);el.querySelector('[data-x]').textContent='保存'}
   document.body.appendChild(el);
   if(vv){vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()}
   ta.focus();
@@ -8758,13 +8760,44 @@ function iffDraw(){
   h=`<div class="iff"><div class="iff-nav"><button class="tx iff-nav-back" data-a="read" type="button"><i>‹</i>返回</button><button class="tx" data-a="sset" type="button">保存</button></div><div class="iff-hd"><div><h1 data-a="read">故事设定</h1><small>点标题返回，不保存；改完之后每一段都按新设定写</small></div></div><div class="iff-form"><label>标题</label><input id="iff-sti" value="${esc(s.title)}"><label>关系线</label><input id="iff-srel" value="${esc(s.rel)}"><label>你在故事里是</label><input id="iff-sur" value="${esc(s.ur||'')}" placeholder="留空则不设定"><label>TA 在故事里是</label><input id="iff-scr" value="${esc(s.cr||'')}" placeholder="留空则不设定"><label>背景设定</label><textarea id="iff-sbg" rows="9">${esc(s.bg||'')}</textarea><label>开篇方向（只在重新生成开篇时用）</label><input id="iff-sdir" value="${esc(s.dir||'')}"><label>每段大约多少字（80–3000）</label><input id="iff-slen" type="number" inputmode="numeric" value="${iffLen(s)}"><label>世界书</label><button class="iff-wbr" type="button" data-a="wbp" data-t="s"><span>用世界书 APP 里的世界书</span><b id="iff-wbt">${iffWbLabel(s)}</b></button></div></div>`;
  }else{
   const s=iffCur();if(!s){IFQ.view='home';return iffDraw()}const p=P(s.cid),u=iffU(iffSu(s)),un=u.name||'我',last=s.paras[s.paras.length-1],cf=D.folders.find(x=>x.id===s.fid);let k=0;
-  const body=s.paras.length?s.paras.map((x,i)=>x.by==='me'?`<div class="iff-card me"><div class="iff-chd"><span>▍${esc(un)} 的回应</span><span>${iffTm(x.at)}</span></div><div class="iff-cb iff-tx">${iffP(x.t)}</div></div>`:`<div class="iff-card"><div class="iff-chd"><span>快讯 ${String(++k).padStart(2,'0')}</span><span>${iffTm(x.at)}</span></div><div class="iff-cb iff-tx${i===0?' first':''}">${iffP(x.t)}</div></div>`).join(''):(IFQ.busy?'':`<div class="iff-card"><div class="iff-cb iff-tx"><p class="iff-wait" style="text-indent:0">还没有开篇。${IFQ.err?'上次生成失败：'+esc(IFQ.err)+'。':''}点下面的「生成开篇」重新来过，也可以先在输入框写下开篇方向再点发送。</p></div></div>`);
+  const body=s.paras.length?s.paras.map((x,i)=>x.by==='me'?`<div class="iff-card me"><div class="iff-chd"><span>▍${esc(un)} 的回应</span><span>${iffTm(x.at)}</span></div><div class="iff-cb iff-tx" data-branch-edit="if" data-para-i="${i}">${iffP(x.t)}</div></div>`:`<div class="iff-card"><div class="iff-chd"><span>快讯 ${String(++k).padStart(2,'0')}</span><span>${iffTm(x.at)}</span></div><div class="iff-cb iff-tx${i===0?' first':''}" data-branch-edit="if" data-para-i="${i}">${iffP(x.t)}</div></div>`).join(''):(IFQ.busy?'':`<div class="iff-card"><div class="iff-cb iff-tx"><p class="iff-wait" style="text-indent:0">还没有开篇。${IFQ.err?'上次生成失败：'+esc(IFQ.err)+'。':''}点下面的「生成开篇」重新来过，也可以先在输入框写下开篇方向再点发送。</p></div></div>`);
   const ch=!IFQ.busy&&last&&last.by==='ai'&&last.ch&&last.ch.length?last.ch.map((c,i)=>`<button type="button" class="iff-pk" data-a="pick" data-i="${i}"><i>${IF_KJ[i]}</i>${esc(c)}</button>`).join(''):'';
   const lb=!s.paras.length?'生成开篇':(last.by==='me'?'重新生成':'旁观'),err=!IFQ.busy&&IFQ.err&&s.paras.length?`<div class="iff-err">上次生成失败：${esc(IFQ.err)}</div>`:'';
   h=`<div class="iff"><div class="iff-nav"><button class="tx iff-nav-back" data-a="home" type="button" aria-label="返回故事列表"><i>‹</i>返回</button><button class="tx" data-a="menu" type="button" aria-label="故事菜单">···</button></div><div class="iff-hd"><div><h1 data-a="home">${esc(s.title)}</h1><small>${esc((p?p.name:'已删除')+' × '+un+' · '+s.rel)}</small></div><button class="iff-av" data-a="st" type="button" aria-label="本轮状态">${av(p)}</button></div><div class="iff-info top"><span>记者 ${esc(p?p.name:'已删除')} · 读者 ${esc(un)}</span><span>${esc(cf?cf.name:'未归档')}</span></div><div style="height:14px"></div>${body}${IFQ.busy?'<div class="iff-card"><div class="iff-chd"><span>执笔中</span><span></span></div><div class="iff-cb iff-tx" id="iff-live"><p class="iff-wait">……</p></div></div>':''}<div class="iff-bar">${err}${ch}<div class="iff-io"><textarea id="iff-in" rows="1" placeholder="${s.paras.length?'说点什么，或做点什么…':'（可选）开篇方向'}"${IFQ.busy?' disabled':''}></textarea><button data-a="watch" type="button"${IFQ.busy?' disabled':''}>${lb}</button><button data-a="send" type="button"${IFQ.busy?' disabled':''}>发送</button></div></div></div>`;
  }
  root.innerHTML=h;root.scrollTop=IFQ.view==='read'?keep:0;
 }
+/* Long-press editable story text; do not trigger while scrolling. */
+(function(){
+ const selector='[data-branch-edit]';let timer=0,press=null,last=null;
+ function clear(){clearTimeout(timer);timer=0;press=null}
+ function target(e){const el=e.target.closest?.(selector);return el&&((el.dataset.branchEdit==='fan'&&el.closest('#v-offline.on'))||(el.dataset.branchEdit==='if'&&el.closest('#v-iff.on')))?el:null}
+ function edit(el){
+  if(el.dataset.branchEdit==='fan'){
+   const d=ofD(),owner=S.activeUserProfile,role=ofS().char,id=el.dataset.fanId,fav=el.dataset.fanCopy==='1',item=(fav?d?.fav:d?.fan)?.find(x=>x.id===id);
+   if(!item)return;if(OF.busy)return toast('请等待番外生成结束');const old=item.body,overlay=el.closest('.of-ov');
+   ofCardMenu({title:'番外正文',items:[{label:'编辑文本',run:()=>fsEditor({title:'编辑番外正文',value:old,onCancel:()=>{},onClose:value=>{
+    if(!value.trim())return toast('正文不能为空');if(OF.busy||owner!==S.activeUserProfile||role!==ofS().char||ofD()!==d||!(fav?d.fav:d.fan).includes(item)||item.body!==old)return toast('剧情已发生变化，请重新编辑');
+    item.body=value;const peer=(fav?d.fan:d.fav).find(x=>x.id===id&&x.body===old);if(peer)peer.body=value;save();
+    if(overlay?.isConnected){el.innerHTML=ofRich(value)}else if(el.isConnected){el.innerHTML=ofRich(value)}else if(document.getElementById('v-offline')?.classList.contains('on'))ofRender();
+    toast('番外文本已保存');
+   }})},{label:'复制文本',run:()=>ofCopy(ofZh(item.body))}]});
+  }else{
+   const story=iffCur(),i=Number(el.dataset.paraI),item=story?.paras?.[i];if(!item)return;if(IFQ.busy)return toast('请等待剧情生成结束');const old=item.t;
+   iffSheet('剧情文本',[{label:'编辑文本',run:()=>fsEditor({title:'编辑 IF 线文本',value:old,onCancel:()=>{},onClose:value=>{
+    if(!value.trim())return toast('正文不能为空');if(IFQ.busy||IFQ.id!==story.id||iffCur()!==story||story.paras[i]!==item||item.t!==old)return toast('剧情已发生变化，请重新编辑');
+    item.t=value;story.upd=Date.now();save();if(IFQ.view==='read')iffDraw();toast('IF 线文本已保存');
+   }})},{label:'复制文本',run:()=>ofCopy(item.t)}]);
+  }
+ }
+ function open(el){clear();if(!el.isConnected)return;last={el,until:Date.now()+900};edit(el)}
+ document.addEventListener('pointerdown',e=>{clear();const el=target(e);if(!el||e.button!==0||!e.isPrimary)return;press={el,id:e.pointerId,x:e.clientX,y:e.clientY};timer=setTimeout(()=>{if(press)open(press.el)},520)},{passive:true});
+ document.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.id&&(Math.abs(e.clientX-press.x)>9||Math.abs(e.clientY-press.y)>9))clear()},{passive:true});
+ for(const name of ['pointerup','pointercancel','scroll'])document.addEventListener(name,clear,{capture:true,passive:true});
+ document.addEventListener('contextmenu',e=>{const el=target(e);if(!el)return;e.preventDefault();if(!last||last.el!==el||Date.now()>last.until)open(el)});
+ document.addEventListener('click',e=>{if(last&&Date.now()<last.until&&last.el.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();last=null}},true);
+})();
+
 function iffRender(){
  const root=$('#iff-root');if(!root)return;iffD();
  if(!root.dataset.b){root.dataset.b=1;
