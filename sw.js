@@ -1,5 +1,5 @@
 /* Miao: cache only the public application shell, never user data or APIs. */
-const SHELL_CACHE='miao-public-shell-v14';
+const SHELL_CACHE='miao-public-shell-v15';
 const ROOT=new URL('./',self.registration.scope);
 const INDEX_URL=new URL('index.html',ROOT);
 const ONLINE_URL=new URL('online.js?v=16',ROOT);
