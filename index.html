@@ -5849,7 +5849,7 @@ window.addEventListener('message',async ev=>{
  if(ev.origin!==FANFAN_ORIGIN||!frame||ev.source!==frame.contentWindow)return;
  const d=ev.data;if(!d||typeof d!=='object')return;
  if(d.type==='echo:hello'){ev.source.postMessage({type:'echo:ready',nav:true,resourceImport:true,keyboard:true,visible:!!activeIslandView()},FANFAN_ORIGIN);return} if(d.type==='echo:nav'){paintIslandNav({inner:d.inner===true,title:d.inner===true?String(d.title||'详情').slice(0,80):'小岛来信',action:d.inner===true&&['publish','submit'].includes(d.action)?d.action:'',label:String(d.label||'').slice(0,30),disabled:d.disabled===true});return}
- if(d.type==='echo:editing'){setIslandEditing(d.active===true);return} if(d.type!=='echo:warehouse')return;
+ if(d.type==='echo:stickers'){const stickers=(S.stickers||[]).map(x=>x.src).filter(x=>typeof x==='string'&&x.length<=320000&&/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(x));ev.source.postMessage({type:'echo:stickers-result',stickers},FANFAN_ORIGIN);return} if(d.type==='echo:editing'){setIslandEditing(d.active===true);return} if(d.type!=='echo:warehouse')return;
  const id=String(d.id||'');const category=String(d.category||'');const sourceFiles=Array.isArray(d.files)?d.files:[];const publishSync=d.purpose==='publish-sync'||!d.post_id;const files=publishSync?sourceFiles.filter(f=>!(/^video\//i.test(f?.type||'')||/\.(mp4|mov|m4v|webm|avi|mkv|mpeg|mpg|3gp|ogv|wmv|flv)$/i.test(f?.name||''))):sourceFiles;
  const respond=payload=>ev.source.postMessage({type:'echo:warehouse-result',id,...payload},FANFAN_ORIGIN);
  if(islandImportBusy){respond({ok:false,error:'另一组文件正在导入，请稍后再试'});return}
