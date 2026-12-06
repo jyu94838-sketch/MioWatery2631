@@ -3084,7 +3084,7 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
   <div id="msgs"></div>
   <div id="qbar"></div>
   <div id="inp">
-    <div id="pm"><button id="redo">重回</button><button id="clear">清空对话</button><button id="pm-image" type="button">发送图片</button><button id="pm-clip" type="button">发送音视频</button><input id="chat-clip-file" type="file" accept="audio/*,video/*" hidden><button id="pm-transfer" type="button">转账</button><button id="pm-kin" type="button">赠送亲属卡</button><button id="pm-voice" type="button">发送语音</button><button id="pm-call" type="button">语音通话</button><button id="pm-calltog" type="button">对方来电：开</button><button id="pm-offline" type="button">线下模式</button><button id="pm-reset-beauty" type="button">清空当前美化</button><button id="pm-narr" type="button" style="display:none">发送旁白</button><input id="chat-image-file" type="file" accept="image/*" hidden></div>
+    <div id="pm"><button id="pm-reset-beauty" type="button">清空当前美化</button><button id="redo">重回</button><button id="clear">清空对话</button><button id="pm-image" type="button">发送图片</button><button id="pm-clip" type="button">发送音视频</button><input id="chat-clip-file" type="file" accept="audio/*,video/*" hidden><button id="pm-transfer" type="button">转账</button><button id="pm-kin" type="button">赠送亲属卡</button><button id="pm-voice" type="button">发送语音</button><button id="pm-call" type="button">语音通话</button><button id="pm-calltog" type="button">对方来电：开</button><button id="pm-offline" type="button">线下模式</button><button id="pm-narr" type="button" style="display:none">发送旁白</button><input id="chat-image-file" type="file" accept="image/*" hidden></div>
     <div id="sp"></div>
     <button id="plus" data-ic="pl" aria-label="菜单"></button>
     <div class="ib"><textarea id="ta" rows="1" placeholder="输入一条信息"></textarea><button id="smile" type="button" aria-label="表情包"></button><button id="send" type="button" aria-label="发送 / AI 回复"></button></div>
@@ -6947,7 +6947,7 @@ $('#msgs').onclick=e=>{
 };
 
 // 普通聊天语音的点击事件在 bub() 创建每条语音气泡时单独绑定，避免被聊天列表的其他点击处理覆盖。
-$('#plus').onclick=()=>$('#pm').classList.toggle('on');
+$('#plus').onclick=()=>{const panel=$('#pm'),reset=$('#pm-reset-beauty');if(reset){panel.prepend(reset);reset.style.setProperty('display','block','important');reset.style.setProperty('visibility','visible','important');reset.style.setProperty('opacity','1','important');reset.style.setProperty('flex','0 0 auto','important');reset.style.setProperty('order','-999','important')}if(panel.classList.toggle('on'))panel.scrollTop=0};
 async function recVoice(){
   const target=cur,owner=S.activeUserProfile,history=S.chats[target]||(S.chats[target]=[]);
   if(!navigator.mediaDevices||!window.MediaRecorder)return toast('当前浏览器不支持录音');
@@ -14972,6 +14972,11 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 (()=>{const key='miao-credits-acknowledged-v3',dialog=document.getElementById('miao-credits'),button=document.getElementById('miao-credits-open');let acknowledged=false;try{acknowledged=localStorage.getItem(key)==='1'}catch(_){}const show=()=>{if(!dialog.open){dialog.querySelector('.miao-credit-scroll').scrollTop=0;dialog.showModal()}};dialog.addEventListener('cancel',e=>e.preventDefault());dialog.addEventListener('close',()=>{if(dialog.returnValue==='acknowledged'){acknowledged=true;try{localStorage.setItem(key,'1')}catch(_){}}});button.addEventListener('click',show);const first=()=>{if(!acknowledged)show()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',first,{once:true});else first()})();
 </script>
 
+<style id="mio-plus-reset-protection">
+#v-chat #inp #pm.on{max-height:min(66dvh,calc(100dvh - 150px))!important;overflow-y:auto!important;overscroll-behavior:contain}
+#v-chat #inp #pm.on > #pm-reset-beauty{display:block!important;visibility:visible!important;opacity:1!important;flex:0 0 auto!important;order:-999!important;position:relative!important;inset:auto!important;transform:none!important;translate:none!important;width:100%!important;min-height:38px!important;height:auto!important;padding:9px 16px!important;white-space:nowrap!important;text-align:left!important;text-indent:0!important;font-size:14px!important;line-height:1.5!important;color:var(--ink)!important;background:transparent!important;pointer-events:auto!important;overflow:visible!important}
+#v-chat #inp #pm.on > #pm-reset-beauty::before,#v-chat #inp #pm.on > #pm-reset-beauty::after{content:none!important;display:none!important}
+</style>
 <style id="mio-adaptive-beauty-css">
 /* Move the entire header below the physical status area, even for themes with absolute controls. */
 html[data-mio-safe="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat,#v-offline).on{top:var(--app-top,0px)!important;padding-top:var(--mio-safe-top,0px)!important;box-sizing:border-box!important}
