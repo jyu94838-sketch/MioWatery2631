@@ -2909,8 +2909,8 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
 .iff-io{display:flex;gap:8px;align-items:flex-end}.iff-io textarea{flex:1;min-width:0;box-sizing:border-box;height:38px;max-height:110px;border:1px solid #9a9a9a;background:#fff;border-radius:8px;padding:8px 10px;font:14px/1.4 inherit;color:#111;resize:none}.iff-io button{flex:none;height:38px;border:1px solid #8a8a8a;border-radius:8px;background:linear-gradient(#fff,#dcdcdc);padding:0 13px;font-size:14px;text-align:center}.iff-io button:last-child{font-weight:700}.iff-bar button:disabled,.iff-bar textarea:disabled{opacity:.4}
 .iff-form label{display:block;font-size:12px;color:#555;margin:16px 0 6px}.iff-form input,.iff-form select,.iff-form textarea{width:100%;box-sizing:border-box;border:1px solid #9a9a9a;background:#fff;border-radius:6px;padding:9px 10px;font:15px/1.6 inherit;color:#111}.iff-note{border:1px dashed #777;border-radius:6px;padding:10px;font-size:13px;line-height:1.6}.iff-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.iff-chips button{border:1px solid #9a9a9a;border-radius:14px;padding:4px 11px;font-size:13px;background:linear-gradient(#fff,#e9e9e9)}
 .iff-mask{position:absolute;inset:0;z-index:30;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;font-family:"Lucida Grande","Lucida Sans Unicode",Geneva,Verdana,"PingFang SC",sans-serif}
-.iff-sh{width:100%;max-width:560px;box-sizing:border-box;padding:0 14px calc(14px + env(safe-area-inset-bottom,0px))}
-.iff-sc{border:1px solid #a8a8a8;border-radius:7px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28);overflow:hidden;margin-bottom:12px}
+.iff-sh{width:100%;max-width:560px;max-height:calc(100% - var(--sat,env(safe-area-inset-top,0px)) - 12px);min-height:0;display:flex;flex-direction:column;box-sizing:border-box;padding:0 14px calc(14px + env(safe-area-inset-bottom,0px))}.iff-sh .iff-sc{min-height:0;overflow-y:auto;overscroll-behavior:contain}.iff-sh .iff-cx{flex:none}
+.iff-sc{border:1px solid #a8a8a8;border-radius:7px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28);overflow-y:auto;margin-bottom:12px}
 .iff-sct{padding:7px 12px;background:linear-gradient(#ededed,#c9c9c9);border-bottom:1px solid #8a8a8a;font-size:12px;font-weight:700;color:#222}
 .iff-row{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:15px 14px;border:0;border-top:1px solid #d4d4d4;background:linear-gradient(#fff,#f4f4f4);color:#111;font:15px/1.4 inherit;text-align:left;cursor:pointer}.iff-row:first-of-type{border-top:0}.iff-row span:not(.iff-ra){flex:1}.iff-row b{font-size:10px}.iff-ra{width:30px;height:30px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#ececec;border:1px solid #9a9a9a;font-size:13px}.iff-ra img{width:100%;height:100%;object-fit:cover}
 .iff-cx{display:block;width:100%;padding:14px;border:1px solid #8a8a8a;border-radius:10px;background:linear-gradient(#fff,#dcdcdc);box-shadow:0 1px 3px rgba(0,0,0,.25),inset 0 1px 0 #fff;font:700 16px/1.2 inherit;color:#111;text-align:center;cursor:pointer}
@@ -8824,6 +8824,8 @@ function iffRender(){
    else{const s=iffCur();if(!s)return;
     const inp=$('#iff-in'),tx=inp?inp.value.trim():'',mv=v=>{s.fid=v;save();iffDraw();toast(v?'已归档':'已移出档案夹')};
     if(a==='st')iffStatus();else if(a==='menu'){const fs=D.folders.filter(x=>x.uid===iffSu(s));iffSheet('这篇故事',[
+      {label:'回到顶部',run:()=>{root.scrollTop=0}},
+      {label:'回到底部',run:()=>{root.scrollTop=root.scrollHeight}},
       {label:'故事设定（查看 / 修改）',run:()=>{IFQ.view='set';iffDraw()}},
       {label:'绑定世界书',run:()=>iffWb(s)},
       {label:'IF 线记忆区',run:()=>mioBranchMemoryPanel('if',s,P(s.cid),iffSu(s))},
