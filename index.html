@@ -2934,6 +2934,54 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
 .iff-stn{padding:34px 20px;text-align:center;font-size:13px;line-height:1.8;color:#666}
 .iff .iff-wbr{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;box-sizing:border-box;border:1px solid #9a9a9a;border-radius:6px;background:#fff;padding:10px;font:14px/1.5 inherit;text-align:left}.iff-wbr b{font-weight:400;color:#777;flex:none}
 .iff-wbl{max-height:52vh;overflow:auto;-webkit-overflow-scrolling:touch}.iff-wbi{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-top:1px solid #d4d4d4}.iff-wbi:first-child{border-top:0}.iff-wbi b{display:block;font-size:14px;font-weight:600}.iff-wbi small{font-size:11px;color:#777}.iff-wbi input{width:20px;height:20px;accent-color:#000;flex:none}.iff-wbh{padding:9px 14px;border-top:1px solid #d4d4d4;font-size:11px;color:#777;line-height:1.6}
+
+/* IF 线 · 夜间报刊：跟随全局主题，不改变日间版式 */
+html[data-theme="dark"] #v-iff{
+ --iff-night-bg:#17191c;--iff-night-paper:#22252a;--iff-night-paper-end:#202226;
+ --iff-night-ink:#dfd9ce;--iff-night-muted:#a9a59e;--iff-night-line:#45474c;
+ --iff-night-metal:linear-gradient(180deg,#373b41,#2b2e33);
+ --iff-night-button:linear-gradient(180deg,#34383e,#292c30);
+ background:var(--iff-night-bg);color:var(--iff-night-ink);color-scheme:dark;
+}
+html[data-theme="dark"] #iff-root{background:var(--iff-night-bg);color:var(--iff-night-ink);scrollbar-color:#5b5e63 transparent}
+html[data-theme="dark"] #v-iff .iff-nav{background:var(--iff-night-bg);border-color:var(--iff-night-line);color:var(--iff-night-ink)}
+html[data-theme="dark"] #v-iff .iff-hd h1{color:var(--iff-night-ink)}
+html[data-theme="dark"] #v-iff :is(.iff-hd small,.iff-cm,.iff-empty,.iff-wait,.iff-stn,.iff-wbi small,.iff-wbh,.iff-wbr b){color:var(--iff-night-muted)}
+html[data-theme="dark"] #v-iff :is(.iff-av,.iff-ra,.iff-pic){background:#30343a;border-color:var(--iff-night-line);color:var(--iff-night-ink);box-shadow:none}
+html[data-theme="dark"] #v-iff .iff-tabs button{background:var(--iff-night-metal);color:var(--iff-night-muted);border-color:var(--iff-night-line);box-shadow:inset 0 1px 0 #ffffff12}
+html[data-theme="dark"] #v-iff .iff-tabs button.on{background:var(--iff-night-paper);color:var(--iff-night-ink)}
+html[data-theme="dark"] #v-iff .iff-info{background:repeating-linear-gradient(#282b2f 0 2px,#24272b 2px 3px);border-color:var(--iff-night-line);color:var(--iff-night-muted)}
+html[data-theme="dark"] #v-iff .iff-info u{color:var(--iff-night-ink)}
+html[data-theme="dark"] #v-iff .iff-card{background:linear-gradient(180deg,var(--iff-night-paper),var(--iff-night-paper-end));border-color:var(--iff-night-line);box-shadow:0 3px 12px #0005;color:var(--iff-night-ink)}
+html[data-theme="dark"] #v-iff .iff-chd{background:var(--iff-night-metal);color:#cfcbc4;border-color:var(--iff-night-line)}
+html[data-theme="dark"] #v-iff .iff-ct{color:var(--iff-night-ink)}
+html[data-theme="dark"] #v-iff .iff-cb em{color:#b9b4ab}
+html[data-theme="dark"] #v-iff .iff-tx{color:var(--iff-night-ink)}
+html[data-theme="dark"] #v-iff .iff-tx.first p:first-of-type::first-letter{color:#d5c5ac}
+html[data-theme="dark"] #v-iff .iff-card.me{background:linear-gradient(180deg,#2b2928,#252424);border-color:#504841;color:#dfd5c8}
+html[data-theme="dark"] #v-iff .iff-card.me .iff-chd{background:linear-gradient(180deg,#433a33,#322c28);border-color:#504841;color:#e4d5c4}
+html[data-theme="dark"] #v-iff .iff-card.me .iff-tx{color:#dfd5c8}
+html[data-theme="dark"] #v-iff .iff-bar{background:var(--iff-night-bg);border-color:var(--iff-night-line);box-shadow:0 -5px 16px #0005}
+html[data-theme="dark"] #v-iff :is(.iff-btn,.iff-pk){background:var(--iff-night-button)!important;border-color:#50545b!important;color:var(--iff-night-ink);box-shadow:inset 0 1px 0 #ffffff12,0 2px 5px #0003}
+html[data-theme="dark"] #v-iff :is(.iff-io button,.iff-chips button,.iff-cx){background:var(--iff-night-button);color:var(--iff-night-ink);border-color:#50545b;box-shadow:inset 0 1px 0 #ffffff12}
+html[data-theme="dark"] #v-iff .iff-io button:last-child{background:linear-gradient(180deg,#51473c,#423a32);border-color:#736250;color:#eee0ce}
+html[data-theme="dark"] #v-iff :is(.iff-io textarea,.iff-form input,.iff-form textarea,.iff-form select,.iff-wbr){background:#202328;color:var(--iff-night-ink);border-color:var(--iff-night-line);color-scheme:dark}
+html[data-theme="dark"] #v-iff :is(input,textarea)::placeholder{color:#85878a;opacity:1}
+html[data-theme="dark"] #v-iff :is(input,textarea,select):focus-visible{outline:1px solid #9e8f7c;outline-offset:1px}
+html[data-theme="dark"] #v-iff .iff-form label{color:var(--iff-night-muted)}
+html[data-theme="dark"] #v-iff .iff-note{background:#22252a;color:var(--iff-night-muted);border-color:#55585e}
+html[data-theme="dark"] #v-iff .iff-err{color:#e3a7a3}
+html[data-theme="dark"] #v-iff .iff-mask{background:#0009}
+html[data-theme="dark"] #v-iff :is(.iff-sc,.iff-stc){background:var(--iff-night-paper);border-color:var(--iff-night-line);color:var(--iff-night-ink);box-shadow:0 6px 24px #0008}
+html[data-theme="dark"] #v-iff :is(.iff-sct,.iff-sth){background:var(--iff-night-metal);color:var(--iff-night-ink);border-color:var(--iff-night-line)}
+html[data-theme="dark"] #v-iff .iff-row{background:linear-gradient(180deg,#2c3035,#25282d);color:var(--iff-night-ink);border-color:var(--iff-night-line)}
+html[data-theme="dark"] #v-iff :is(.iff-row,.iff-cx,.iff-btn,.iff-pk,.iff-io button):active{filter:brightness(1.14)}
+html[data-theme="dark"] #v-iff :is(.iff-vq,.iff-str,.iff-mind){color:var(--iff-night-ink)}
+html[data-theme="dark"] #v-iff :is(.iff-str small,.iff-mind small){color:var(--iff-night-muted)}
+html[data-theme="dark"] #v-iff :is(.iff-str>div,.iff-mind,.iff-bar2,.iff-wbi,.iff-wbh){border-color:var(--iff-night-line)}
+html[data-theme="dark"] #v-iff .iff-bar2 u{background:#b5a18a}
+html[data-theme="dark"] #v-iff .iff-hb{color:#c58d88}
+html[data-theme="dark"] #v-iff .iff-wbi input{accent-color:#af9c84}
 </style>
 <section class="view" id="v-msgs"><div id="mg-root"></div></section><section class="view" id="v-iff"><div id="iff-root"></div></section>
 <section class="view" id="v-xinji"><div class="xj-top"><button class="xj-back" data-back aria-label="返回">PURSUING</button><div class="xj-pick"><button type="button" id="xj-u">user</button><i>and</i><button type="button" id="xj-c">char</button></div></div><p class="xj-quote">In the vast expanse of space and endless time,<br>it is my honor to share the same planet and the same moments with you.<span class="xj-by">Carl Sagan</span></p><div class="xj-stage" id="xj-stage"><canvas id="xj-cv"></canvas><div class="xj-foot"><div>See those <b>bright lights</b>?</div><div>To someone, <b>you</b> are the <b>center</b> of the <b>universe</b></div></div></div></section>
