@@ -1695,8 +1695,8 @@ button.feed-follow-plus{padding:0;cursor:pointer}
 :where(html:not([data-mio-adaptive="on"])) #v-chat > .bar{padding-top:var(--sat,env(safe-area-inset-top,0px))!important;padding-bottom:0!important;height:calc(var(--chat-bar-h,38px) + var(--sat,env(safe-area-inset-top,0px)))!important;min-height:0!important;box-sizing:border-box}
 :where(html:not([data-mio-adaptive="on"])) #v-chat > .bar #ctitle{top:calc(50% + var(--sat,env(safe-area-inset-top,0px))/2)!important}
 /* Defaults yield to imported beauty CSS in adaptive mode, including title positioning. */
-:where(html[data-mio-adaptive="on"] #v-chat > .bar){padding-top:0;padding-bottom:0;height:var(--chat-bar-h,38px);min-height:0;box-sizing:border-box}
-:where(html[data-mio-adaptive="on"] #v-chat > .bar #ctitle){top:50%}
+:where(html[data-mio-adaptive="on"] #v-chat > .bar){padding-top:var(--sat,env(safe-area-inset-top,0px));padding-bottom:0;height:calc(var(--chat-bar-h,38px) + var(--sat,env(safe-area-inset-top,0px)));min-height:0;box-sizing:border-box}
+:where(html[data-mio-adaptive="on"] #v-chat > .bar #ctitle){top:calc(50% + var(--sat,env(safe-area-inset-top,0px))/2)}
 
 /* Gacha machine casing: neutral cool gray; keep the red header lettering unchanged */
 .gc-cap{background:#FEFFF7!important;border-color:#FEFFF7!important}
@@ -3886,44 +3886,39 @@ function mioAdaptiveSafeTop(){
  if(android&&window.innerHeight>window.innerWidth&&inset<1&&full){let manual='auto';try{manual=localStorage.getItem('xsj_sat')||'auto'}catch(_){}if(manual==='auto')inset=28}
  return {inset,ios,android}
 }
-const mioAdaptiveThemeCopies=new Map();
-function mioAdaptiveThemeText(css){
- // CSS tokenizer: skip quoted strings/comments, replace only actual safe-area top functions.
- let out='',i=0;
- while(i<css.length){const ch=css[i];
-  if(ch==='/'&&css[i+1]==='*'){const end=css.indexOf('*/',i+2),next=end<0?css.length:end+2;out+=css.slice(i,next);i=next;continue}
-  if(ch==='"'||ch==="'"){let j=i+1;while(j<css.length){if(css[j]==='\\'){j+=2;continue}if(css[j++]===ch)break}out+=css.slice(i,j);i=j;continue}
-  const m=(!i||!/[\w-]/.test(css[i-1]))?css.slice(i,i+80).match(/^env\(\s*safe-area-inset-top\s*(?=[,)])/i):null;
-  if(m){let j=i+m[0].length,depth=1,quote='';for(;j<css.length;j++){const x=css[j];if(quote){if(x==='\\'){j++;continue}if(x===quote)quote='';continue}if(x==='"'||x==="'"){quote=x;continue}if(x==='(')depth++;if(x===')'&&!--depth){j++;break}}if(!depth){out+='var(--sat,0px)';i=j;continue}}
-  out+=ch;i++;
- }
- return out
-}
-function mioAdaptiveNormalizeTheme(view){
- const id=view.id==='v-chat'?'ucss':view.id==='v-offline'?'ofcss':null;if(!id)return;
- const el=document.getElementById(id);if(!el)return;const original=el.textContent;if(!/env\(\s*safe-area-inset-top/i.test(original))return;const adapted=mioAdaptiveThemeText(original);if(adapted===original)return;
- mioAdaptiveThemeCopies.set(el,{original,adapted});el.textContent=adapted
-}
+const mioAdaptivePatches=new Map();
 function mioAdaptiveRestore(){
- for(const [el,copy] of mioAdaptiveThemeCopies){if(el.textContent===copy.adapted)el.textContent=copy.original}mioAdaptiveThemeCopies.clear();
  for(const [el,prev] of mioAdaptiveHeights){if(prev.value)el.style.setProperty('--mio-adaptive-header-min',prev.value,prev.priority);else el.style.removeProperty('--mio-adaptive-header-min')}
  mioAdaptiveHeights.clear();
+ for(const [el,prev] of mioAdaptivePatches){if(prev===null)el.removeAttribute('data-mio-safe-node');else el.setAttribute('data-mio-safe-node',prev)}mioAdaptivePatches.clear();
+ document.getElementById('mio-adaptive-runtime')?.remove();
 }
-function mioAdaptiveHeaderBounds(bar,limit){
- const r=bar.getBoundingClientRect();let bottom=r.bottom;
+function mioAdaptiveHeaderBounds(bar,limit,safeTop){
+ const r=bar.getBoundingClientRect(),root=document.documentElement,view=bar.closest('.view');let bottom=r.bottom,serial=0;const rules=[],moved=new Map();
  const px=n=>/^-?[\d.]+px$/.test(n||'')?parseFloat(n):NaN;
- for(const el of [bar,...bar.querySelectorAll('*')]){
-  const c=getComputedStyle(el),q=el.getBoundingClientRect();
-  if(c.display==='none'||c.visibility==='hidden'||!q.width||!q.height)continue;
-  if(q.bottom-r.top<=limit&&q.bottom>bottom)bottom=q.bottom;
+ const shift=(el,pseudo,c,dy)=>{if(dy<1)return;let id=el.getAttribute('data-mio-safe-node');if(!mioAdaptivePatches.has(el)){mioAdaptivePatches.set(el,id);id='m'+(++serial);el.setAttribute('data-mio-safe-node',id)}
+  const tr=c.translate&&c.translate!=='none'?c.translate.split(/\s+/):['0px','0px'],x=tr[0]||'0px',y=tr[1]||'0px';
+  rules.push('html[data-mio-adaptive="on"] :is(#'+view.id+'[data-mio-safe-node="'+id+'"],#'+view.id+' [data-mio-safe-node="'+id+'"])'+pseudo+'{translate:'+x+' calc('+y+' + '+Math.ceil(dy)+'px)!important}');
+ };
+ for(const el of [view,bar,...bar.querySelectorAll('*')]){
+  const c=getComputedStyle(el),q=el.getBoundingClientRect();if(c.display==='none'||c.visibility==='hidden')continue;
+  let inheritedDY=0;if(c.position!=='fixed')for(let n=el.parentElement;n&&bar.contains(n);n=n.parentElement){if(moved.has(n)){inheritedDY=moved.get(n);break}}
+  let ownDY=0;if(el!==bar&&el!==view&&q.width&&q.height&&q.height<=limit&&q.width<=root.clientWidth&&q.top+inheritedDY<safeTop&&q.bottom+inheritedDY>0&&(c.position==='fixed'||c.position==='absolute')){ownDY=safeTop-q.top-inheritedDY;shift(el,'',c,ownDY);moved.set(el,inheritedDY+ownDY)}
+  if(el!==view&&q.width&&q.height&&q.bottom+ownDY+inheritedDY-r.top<=limit)bottom=Math.max(bottom,q.bottom+ownDY+inheritedDY);
   for(const pseudo of ['::before','::after']){
-   const p=getComputedStyle(el,pseudo);if(p.content==='none'||p.content==='normal'||p.display==='none'||p.visibility==='hidden'||p.position!=='absolute')continue;
-   const h=px(p.height),t=px(p.top),bt=px(p.bottom);if(!Number.isFinite(h)||h<=0)continue;
-   const anchor=(c.position!=='static'?el:el.offsetParent)||bar,ar=anchor.getBoundingClientRect();
-   let end=Number.isFinite(t)?ar.top+t+h:Number.isFinite(bt)?ar.bottom-bt:NaN;
-   if(Number.isFinite(end)&&end-r.top<=limit&&end>bottom)bottom=end;
+   const p=getComputedStyle(el,pseudo);if(p.content==='none'||p.content==='normal'||p.display==='none'||p.visibility==='hidden'||!['absolute','fixed'].includes(p.position))continue;
+   const h=px(p.height),w=px(p.width),t=px(p.top),bt=px(p.bottom);if(!Number.isFinite(h)||h<=0||h>limit||!Number.isFinite(w)||w<=0)continue;
+   let anchor=(c.position!=='static'?el:el.offsetParent)||bar;const ar=p.position==='fixed'?{top:0,bottom:window.innerHeight}:anchor.getBoundingClientRect();
+   let top=Number.isFinite(t)?ar.top+t:Number.isFinite(bt)?ar.bottom-bt-h:NaN;if(!Number.isFinite(top))continue;
+   let ty=0;try{if(p.transform&&p.transform!=='none')ty=new DOMMatrixReadOnly(p.transform).m42||0}catch(_){}
+   const translate=p.translate&&p.translate!=='none'?p.translate.split(/\s+/)[1]:'0px';if(Number.isFinite(px(translate)))ty+=px(translate);
+   top+=ty+(p.position==='fixed'?0:ownDY+inheritedDY);let dy=0;
+   // Avoid moving large decorative backgrounds; only adjust compact, visibly clipped pieces.
+   if(w<root.clientWidth*.85&&h<limit*.8&&top<safeTop&&top+h>0){dy=safeTop-top;shift(el,pseudo,p,dy)}
+   const end=top+h+dy;if(end-r.top<=limit)bottom=Math.max(bottom,end);
   }
  }
+ if(rules.length){const st=document.createElement('style');st.id='mio-adaptive-runtime';st.textContent=rules.join('\n');document.head.appendChild(st)}
  return Math.ceil(bottom-r.top);
 }
 function mioAdaptiveApply(){
@@ -3932,11 +3927,11 @@ function mioAdaptiveApply(){
  if(mioAdaptiveFrame){cancelAnimationFrame(mioAdaptiveFrame);mioAdaptiveFrame=0}
  mioAdaptiveRestore();root.dataset.mioAdaptive='off';root.dataset.mioSafe='off';root.style.removeProperty('--mio-safe-top');
  if(!on||!view)return;
- const safe=mioAdaptiveSafeTop();root.style.setProperty('--mio-safe-top',safe.inset+'px');root.dataset.mioAdaptive='on';root.dataset.mioSafe=safe.inset>0?'on':'off';mioAdaptiveNormalizeTheme(view);
+ const safe=mioAdaptiveSafeTop();root.style.setProperty('--mio-safe-top',safe.inset+'px');root.dataset.mioAdaptive='on';root.dataset.mioSafe=safe.inset>0?'on':'off';
  mioAdaptiveFrame=requestAnimationFrame(()=>{mioAdaptiveFrame=0;if(root.dataset.mioAdaptive!=='on'||!view.classList.contains('on'))return;
  const bar=view.id==='v-offline'?view.querySelector('.of-wrap > .of-top'):view.querySelector(':scope > .bar');if(!bar)return;
  const r=bar.getBoundingClientRect(),limit=Math.max(100,Math.min(450,view.clientHeight*.60));if(!r.height)return;
- const need=mioAdaptiveHeaderBounds(bar,limit);
+ const need=mioAdaptiveHeaderBounds(bar,limit,Math.max(0,safe.inset));
  if(need>r.height+2){mioAdaptiveHeights.set(bar,{value:bar.style.getPropertyValue('--mio-adaptive-header-min'),priority:bar.style.getPropertyPriority('--mio-adaptive-header-min')});bar.style.setProperty('--mio-adaptive-header-min',Math.ceil(need+5)+'px')}
  });
 }
@@ -15072,13 +15067,9 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 #v-chat #inp #pm.on > #pm-reset-beauty::before,#v-chat #inp #pm.on > #pm-reset-beauty::after{content:none!important;display:none!important}
 </style>
 <style id="mio-adaptive-beauty-css">
-/* Use the same content origin for every phone. The physical status area is outside the themed coordinate system. */
-html[data-mio-adaptive="on"] body :is(#v-chat,#v-offline,#v-mio-group,#v-mio-online-chat).on{
- --sat:0px!important;box-sizing:border-box!important;top:max(var(--app-top,0px),var(--mio-safe-top,0px))!important;bottom:0!important;
- height:calc(var(--app-h,100dvh) - max(0px,calc(var(--mio-safe-top,0px) - var(--app-top,0px))))!important;max-height:calc(var(--app-h,100dvh) - max(0px,calc(var(--mio-safe-top,0px) - var(--app-top,0px))))!important;
- min-width:0!important;max-width:100%!important;
-}
-html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar[style*="--mio-adaptive-header-min"],html[data-mio-adaptive="on"] body #v-offline.on .of-wrap > .of-top[style*="--mio-adaptive-header-min"]{min-height:var(--mio-adaptive-header-min)!important}
+/* Keep the original viewport origin and native safe-area variable. Never separate the status area from the theme background. */
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-offline,#v-mio-group,#v-mio-online-chat).on{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar[style*="--mio-adaptive-header-min"],html[data-mio-adaptive="on"] body #v-offline.on .of-wrap > .of-top[style*="--mio-adaptive-header-min"]{min-height:var(--mio-adaptive-header-min)!important;max-height:none!important;flex-shrink:0!important}
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > :is(.bar,#msgs,#gc-msgs,#net-msgs,#inp,#gc-inp,#net-inp,#sbar,#sres,#qbar){min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) :is(.col,.bw,.m){min-width:0!important;max-width:100%!important;overflow-wrap:anywhere}
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) :is(img,video){max-width:100%!important}
@@ -15102,7 +15093,6 @@ html.mio-chat-keyboard body #v-offline.on .of-in{
  position:relative!important;top:auto!important;bottom:auto!important;flex:0 0 auto!important;min-height:0!important;max-height:none!important;box-sizing:border-box!important;padding-bottom:8px!important;margin-bottom:0!important;transform:none!important;
 }
 html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1em)!important;scroll-margin-bottom:8px}
-html.mio-chat-keyboard[data-mio-adaptive="on"] body :is(#v-chat,#v-offline,#v-mio-group,#v-mio-online-chat).on{top:max(var(--app-top,0px),var(--mio-safe-top,0px))!important;height:calc(var(--app-h,100dvh) - max(0px,calc(var(--mio-safe-top,0px) - var(--app-top,0px))))!important;max-height:calc(var(--app-h,100dvh) - max(0px,calc(var(--mio-safe-top,0px) - var(--app-top,0px))))!important}
 </style>
 <style id="mio-safari-reader">
 #rp-body .sf-click{display:flex;width:100%;text-align:left;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--line);font:inherit;cursor:pointer;align-items:center}
