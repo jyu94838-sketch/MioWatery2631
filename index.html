@@ -7982,7 +7982,7 @@ function rWorlds(){
  html+=rows.map(row).join('');
  if(!rows.length&&(q||wbCat||!cats.length))html+=`<div class="empty">${q?'没有找到匹配的世界书':wbCat?'这个分类里还没有世界书':'这里还没有'+(worldbookScope==='global'?'全局':'局部')+'世界书'}<br><span style="font-size:12px">点击右上角 ··· 导入、新增或新建分类</span></div>`;
  list.innerHTML=html;
- $('#wlist .world-row').forEach(c=>{let timer=0,x=0,y=0,held=false;const id=c.dataset.id,clear=()=>{if(timer)clearTimeout(timer);timer=0};
+ $$('#wlist .world-row').forEach(c=>{let timer=0,x=0,y=0,held=false;const id=c.dataset.id,clear=()=>{if(timer)clearTimeout(timer);timer=0};
  c.onpointerdown=e=>{if(e.button!==0)return;held=false;clear();x=e.clientX;y=e.clientY;timer=setTimeout(()=>{timer=0;held=true;wbSelecting=true;wbSelected.add(id);wbSelectPaint()},500)};
  c.onpointermove=e=>{if(Math.abs(e.clientX-x)>10||Math.abs(e.clientY-y)>10)clear()};c.onpointerup=clear;c.onpointercancel=clear;c.onpointerleave=clear;
  c.oncontextmenu=e=>{e.preventDefault();clear();held=true;wbSelecting=true;wbSelected.add(id);wbSelectPaint()};
@@ -8009,7 +8009,7 @@ function initWorldbookLibrary(){
  $('#wb-more').onclick=()=>$('#wb-action-menu').classList.toggle('on');
  $('#wb-batch-select').onclick=()=>{$('#wb-action-menu').classList.remove('on');wbSelecting=true;wbSelectPaint()};
  $('#wb-select-cancel').onclick=wbResetSelection;$('#wb-move-selected').onclick=wbMoveSelected;
- $('#wb-select-all').onclick=()=>{const rows=$('#wlist .world-row'),all=rows.length&&rows.every(r=>wbSelected.has(r.dataset.id));for(const r of rows){if(all)wbSelected.delete(r.dataset.id);else wbSelected.add(r.dataset.id)}wbSelectPaint()};
+ $('#wb-select-all').onclick=()=>{const rows=$$('#wlist .world-row'),all=rows.length&&rows.every(r=>wbSelected.has(r.dataset.id));for(const r of rows){if(all)wbSelected.delete(r.dataset.id);else wbSelected.add(r.dataset.id)}wbSelectPaint()};
  $('#wb-search-btn').onclick=()=>{const line=$('#wb-searchline');line.classList.add('on');$('#wb-search').focus();$('#wb-action-menu').classList.remove('on')};
  $('#wb-search-close').onclick=()=>{$('#wb-searchline').classList.remove('on');$('#wb-search').value='';rWorlds()};
  $('#wb-search').oninput=rWorlds;
