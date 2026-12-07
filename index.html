@@ -3872,44 +3872,44 @@ function applyTheme(){const d=S.theme==='dark'||(S.theme==='auto'&&matchMedia('(
   document.documentElement.dataset.theme=d?'dark':'light';mioAdaptiveApply()}
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>S.theme==='auto'&&applyTheme());
 var mioAdaptiveFrame=0;
-const mioAdaptiveMoved=new Map();
+const mioAdaptiveMoved=new Map(),mioAdaptiveHeights=new Map();
 function mioBeautyOn(state){return state?.beautyAdaptive??S.cfg?.beautyAdaptive??false}
 function mioAdaptiveSafeTop(){
  const ua=navigator.userAgent||'',ios=/iP(hone|ad|od)/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/i.test(ua);
  const probe=document.createElement('div');probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:var(--sat,env(safe-area-inset-top,0px))';document.body.appendChild(probe);
  let inset=parseFloat(getComputedStyle(probe).paddingTop)||0;probe.remove();
- const standalone=!!navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches;
- const full=screen.height&&window.innerHeight>=screen.height-80;
- if(ios&&window.innerHeight>window.innerWidth&&(standalone||full)&&inset<20)inset=54;
- if(android&&window.innerHeight>window.innerWidth&&inset<1&&(standalone||full)){let manual='auto';try{manual=localStorage.getItem('xsj_sat')||'auto'}catch(_){}if(manual==='auto')inset=28}
+ const full=screen.height&&Math.abs(screen.height-window.innerHeight)<8;
+ if(ios&&window.innerHeight>window.innerWidth&&full&&inset<20)inset=54;
+ if(android&&window.innerHeight>window.innerWidth&&inset<1&&full){let manual='auto';try{manual=localStorage.getItem('xsj_sat')||'auto'}catch(_){}if(manual==='auto')inset=28}
  return {inset,ios,android}
 }
 function mioAdaptiveRestore(){
  for(const [el,prev] of mioAdaptiveMoved){if(prev.value)el.style.setProperty('translate',prev.value,prev.priority);else el.style.removeProperty('translate')}
  mioAdaptiveMoved.clear();
+ for(const [el,prev] of mioAdaptiveHeights){if(prev.value)el.style.setProperty('--mio-adaptive-header-min',prev.value,prev.priority);else el.style.removeProperty('--mio-adaptive-header-min')}
+ mioAdaptiveHeights.clear();
 }
 function mioAdaptiveApply(){
  const root=document.documentElement,view=document.querySelector('#v-chat.on,#v-offline.on,#v-mio-group.on,#v-mio-online-chat.on');
  let on=false;if(view?.id==='v-chat')on=!!mioBeautyOn(P(cur)?CC(cur):null);else if(view?.id==='v-offline')on=!!mioBeautyOn(ofD());else if(view)on=!!S.cfg?.beautyAdaptive;
  root.dataset.mioAdaptive=on?'on':'off';
- if(mioAdaptiveFrame)cancelAnimationFrame(mioAdaptiveFrame);
+ if(mioAdaptiveFrame){cancelAnimationFrame(mioAdaptiveFrame);mioAdaptiveFrame=0}
  mioAdaptiveRestore();
- for(const bar of document.querySelectorAll('.view > .bar,#v-offline .of-top'))bar.style.removeProperty('--mio-adaptive-header-min');
- if(!view){root.dataset.mioSafe='off';root.style.removeProperty('--mio-safe-top');return}
- const safe=mioAdaptiveSafeTop();root.dataset.mioSafe=(on||safe.ios||safe.android)&&safe.inset>0?'on':'off';root.style.setProperty('--mio-safe-top',safe.inset+'px');
- if(!on&&root.dataset.mioSafe!=='on')return;
- mioAdaptiveFrame=requestAnimationFrame(()=>{mioAdaptiveFrame=0;if(!view.classList.contains('on'))return;
+ root.dataset.mioSafe='off';root.style.removeProperty('--mio-safe-top');
+ if(!on||!view)return;
+ const safe=mioAdaptiveSafeTop();root.dataset.mioSafe=safe.inset>0?'on':'off';
+ mioAdaptiveFrame=requestAnimationFrame(()=>{mioAdaptiveFrame=0;if(root.dataset.mioAdaptive!=='on'||!view.classList.contains('on'))return;
  const bar=view.id==='v-offline'?view.querySelector('.of-wrap > .of-top'):view.querySelector(':scope > .bar');if(!bar)return;
  const r=bar.getBoundingClientRect(),limit=Math.max(80,Math.min(300,view.clientHeight*.45));if(!r.height)return;let need=r.height;
  const controls=bar.querySelectorAll('button,[role="button"]');
- const minTop=root.dataset.mioSafe==='on'?safe.inset+5:Math.max(0,r.top),vr=view.getBoundingClientRect(),left=Math.max(0,vr.left)+6,right=Math.min(document.documentElement.clientWidth||window.innerWidth,vr.right)-6;
+ const vr=view.getBoundingClientRect(),minTop=Math.max(0,vr.top,root.dataset.mioSafe==='on'?safe.inset+5:0),left=Math.max(0,vr.left)+6,right=Math.min(document.documentElement.clientWidth||window.innerWidth,vr.right)-6;
  for(const el of controls){const c=getComputedStyle(el),q=el.getBoundingClientRect();if(c.display==='none'||c.visibility==='hidden'||!q.width||!q.height)continue;
    const dy=Math.max(0,Math.ceil(minTop-q.top)),dx=on&&q.width<=right-left?(q.left<left?Math.ceil(left-q.left):q.right>right?Math.floor(right-q.right):0):0;if(dx||dy){const tr=!c.translate||c.translate==='none'?'0px 0px':c.translate;const parts=tr.split(/\s+/);const x=/^-?[\d.]+(?:px|%)$/.test(parts[0]||'')?parts[0]:'0px',y=/^-?[\d.]+(?:px|%)$/.test(parts[1]||'')?parts[1]:'0px';mioAdaptiveMoved.set(el,{value:el.style.getPropertyValue('translate'),priority:el.style.getPropertyPriority('translate')});el.style.setProperty('translate','calc('+x+' + '+dx+'px) calc('+y+' + '+dy+'px)','important')}
    const bottom=q.bottom+dy;if(bottom>r.bottom&&bottom-r.top<=limit)need=Math.max(need,bottom-r.top+5);
  }
  if(on){for(const el of bar.children){const c=getComputedStyle(el);if(c.display==='none'||c.visibility==='hidden')continue;const q=el.getBoundingClientRect();if(q.height&&q.bottom>r.bottom&&q.bottom-r.top<=limit)need=Math.max(need,q.bottom-r.top+4)}
  for(const pseudo of ['::before','::after']){const c=getComputedStyle(bar,pseudo),top=parseFloat(c.top),height=parseFloat(c.height);if(c.content!=='none'&&c.content!=='normal'&&c.position==='absolute'&&Number.isFinite(top)&&Number.isFinite(height)&&top+height<=limit)need=Math.max(need,top+height+4)}}
- if(need>r.height+2)bar.style.setProperty('--mio-adaptive-header-min',Math.ceil(need)+'px');
+ if(need>r.height+2){mioAdaptiveHeights.set(bar,{value:bar.style.getPropertyValue('--mio-adaptive-header-min'),priority:bar.style.getPropertyPriority('--mio-adaptive-header-min')});bar.style.setProperty('--mio-adaptive-header-min',Math.ceil(need)+'px')}
  });
 }
 window.addEventListener('resize',()=>mioAdaptiveApply(),{passive:true});
@@ -7449,7 +7449,7 @@ function rCset(){
   <div class="is-h">美化</div>
   <div class="is-g">
     <div class="is-c"><span class="is-i" style="background:#ff2d55">${rpSvg('br')}</span><span class="is-t"><b>当前美化</b></span><select id="cs-css" class="is-sel"><option value="">默认</option>${S.themes.map(t=>`<option value="${t.id}"${cc.css===t.id?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
-    <div class="is-c"><span class="is-i" style="background:#34c759">↔</span><span class="is-t"><b>美化自适应</b><small>适配屏幕与安全区</small></span><span class="is-sw"><input type="checkbox" id="cs-beauty-adaptive" ${mioBeautyOn(cc)?'checked':''}><i></i></span></div>
+    <div class="is-c"><span class="is-i" style="background:#34c759">↔</span><span class="is-t"><b>美化自适应</b><small>开启时适配屏幕与安全区，关闭恢复原美化</small></span><span class="is-sw"><input type="checkbox" id="cs-beauty-adaptive" ${mioBeautyOn(cc)?'checked':''}><i></i></span></div>
     <div class="is-c is-tap" data-go="css"><span class="is-t"><b>管理美化</b><small>自己写 CSS，保存后在这里切换</small></span><span class="is-chev">${rpSvg('chr')}</span></div>
   </div>
   <div class="is-h">心声样式</div>
@@ -15025,10 +15025,7 @@ box-shadow:inset 0 0 0 1px rgba(255,255,255,.65),inset 0 1px 0 rgba(255,255,255,
 #v-chat #inp #pm.on > #pm-reset-beauty::before,#v-chat #inp #pm.on > #pm-reset-beauty::after{content:none!important;display:none!important}
 </style>
 <style id="mio-adaptive-beauty-css">
-/* Move the entire header below the physical status area, even for themes with absolute controls. */
-html[data-mio-safe="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat,#v-offline).on{top:var(--app-top,0px)!important;padding-top:var(--mio-safe-top,0px)!important;box-sizing:border-box!important}
-html[data-mio-safe="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar{--sat:0px;position:relative!important;inset:auto!important;flex:0 0 auto!important;min-height:var(--mio-adaptive-header-min,0px)!important}
-html[data-mio-safe="on"] body #v-offline.on .of-wrap > .of-top{--sat:0px;position:relative!important;inset:auto!important;flex:0 0 auto!important;min-height:max(66px,var(--mio-adaptive-header-min,0px))!important}
+/* Only opt-in constraints; safe-area correction is measured on actual controls. */
 html[data-mio-adaptive="on"] body #v-chat.on #sbar{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;align-items:center!important}
 html[data-mio-adaptive="on"] body #v-chat.on #sq{min-width:0!important;flex:1 1 0!important}
 html[data-mio-adaptive="on"] body #v-chat.on #sx{white-space:nowrap!important;flex:0 0 auto!important;width:auto!important}
@@ -15054,7 +15051,7 @@ html[data-mio-adaptive="on"] body #v-offline.on .of-in :is(textarea,input){min-w
 
 /* Opt-in layout constraints; original themes are never rewritten. */
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;overflow:hidden!important}
-html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar{box-sizing:border-box!important;position:relative!important;inset:auto!important;flex:0 0 auto!important;max-width:100%!important;min-height:var(--mio-adaptive-header-min,0px)!important;margin-inline:auto!important}
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar{box-sizing:border-box!important;max-width:100%!important}
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > :is(#msgs,#gc-msgs,#net-msgs){box-sizing:border-box!important;position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;min-width:0!important;max-width:100%!important;overflow-x:hidden!important;overflow-y:auto!important}
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > :is(#inp,#gc-inp,#net-inp){box-sizing:border-box!important;position:relative!important;inset:auto!important;flex:0 0 auto!important;min-width:0!important;max-width:100%!important;margin-inline:auto!important;transform:none!important}
 html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on :is(#msgs,#gc-msgs,#net-msgs) .r{box-sizing:border-box!important;min-width:0!important;max-width:100%!important}
@@ -15070,6 +15067,8 @@ html[data-mio-adaptive="on"] body #v-offline.on .of-list{flex:1 1 0!important;ov
 html[data-mio-adaptive="on"] body #v-offline.on :is(.of-b,.of-scene-art){max-width:100%!important;overflow-wrap:anywhere}
 html[data-mio-adaptive="on"] body #v-offline.on .of-in{position:relative!important;inset:auto!important;flex:0 0 auto!important}
 #v-app #abody .row[data-prof]:not([data-prof="me"]){-webkit-touch-callout:none;touch-action:pan-y}
+
+html[data-mio-adaptive="on"] body :is(#v-chat,#v-mio-group,#v-mio-online-chat).on > .bar[style*="--mio-adaptive-header-min"],html[data-mio-adaptive="on"] body #v-offline.on .of-wrap > .of-top[style*="--mio-adaptive-header-min"]{min-height:var(--mio-adaptive-header-min)!important}
 </style>
 <style id="mio-chat-keyboard-viewport">
 html.mio-chat-keyboard body :is(#v-chat,#v-offline,#v-mio-group,#v-mio-online-chat).on{
