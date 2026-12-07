@@ -12269,28 +12269,43 @@ function xrList(){if(XRS.tab==='plaza')return xrPlaza();const box=$('#xr-list');
  box.innerHTML='<div class="xr-fls">'+ws.map((w,i)=>xrCard(w.pub?Object.assign({},w,{likes:w.pub.likes||0,liked:!!w.pub.liked}):w,xrAlias(),ws.length-i)).join('')+'</div>';
  const pubs=ws.filter(w=>w.pub).slice(0,50);
  if(pubs.length)xrApi('/api/likes?ids='+pubs.map(w=>w.pub.id).join(','),{headers:{'X-Device-Id':xrDev()}}).then(j=>{pubs.forEach(w=>{const r=j.likes&&j.likes[w.pub.id];if(!r)return;w.pub.likes=r.likes;w.pub.liked=r.liked;const b=box.querySelector('.xr-row[data-id="'+CSS.escape(w.id)+'"] [data-like]');if(b)xrLkDraw(b,{likes:r.likes,liked:r.liked})});save()}).catch(()=>{})}
+const xrPublicFiles=w=>w.files.map(f=>({name:f.name,mime:f.mime,enc:f.enc==='b'?'b':'t',data:f.data}));
+function xrSamePublicFiles(a,b){if(a.length!==b.length)return false;const sig=f=>JSON.stringify([String(f.name),f.enc==='b'?'b':'t',String(f.data||'')]);const counts=new Map();for(const f of a){const k=sig(f);counts.set(k,(counts.get(k)||0)+1)}for(const f of b){const k=sig(f),n=counts.get(k)||0;if(!n)return false;counts.set(k,n-1)}return true}
+async function xrRemovePublic(ref){try{await xrApi('/api/works/'+ref.id,{method:'DELETE',headers:{'X-Delete-Token':ref.token}})}catch(e){if(!/不存在/.test(e.message))throw e}}
+async function xrPublishChecked(w){
+ const files=xrPublicFiles(w),r=await xrApi('/api/works',xrJsonOpt('POST',{title:w.title,author:w.author,cat:w.cat,desc:w.desc,poster:xrAlias(),files}));
+ if(!r?.id||!r?.token)throw Error('服务器未返回完整发布凭据，请检查广场');
+ const ref={id:r.id,token:r.token,fileCount:files.length};
+ try{const remote=await xrPlazaFetch(ref);if(!xrSamePublicFiles(files,remote.files))throw Error('服务器实际保存 '+remote.files.length+' / '+files.length+' 份附件，内容未完整同步');return ref}
+ catch(e){try{await xrRemovePublic(ref)}catch(_){w.pubUnverified=ref;save();throw Error(e.message+'；未验证的新版本未能撤下，请先清理后重试')}throw e}
+}
 function xrDetail(id){const w=RPO().works.find(x=>x.id===id),wrap=$('#v-repo .of-wrap');if(!w||!wrap)return;
  const ov=document.createElement('div');ov.className='of-ov';const can=!!XR[w.cat];
  ov.innerHTML='<div class="of-top"><h1><button class="of-bk" id="xr-dx" type="button">作品</button></h1></div><div class="of-fan"><div class="xr-hd"><h2>'+esc(w.title)+'</h2><p>'+esc((w.author||'佚名')+' · '+xrCatName(w.cat)+' · '+new Date(w.ts||Date.now()).toLocaleDateString('zh-CN'))+'</p></div>'
   +(w.desc?'<div class="of-g"><div class="of-r"><span class="xr-desc">'+esc(w.desc)+'</span></div></div>':'')
-  +'<div class="of-gh">附件</div><div class="of-g">'+(w.files.map((f,i)=>'<div class="of-r"><div class="of-wbt"><b>'+esc(f.name)+'</b><small>'+xrSize(f.size||0)+'</small></div><button class="of-mini" data-dl="'+i+'" type="button">下载</button></div>').join('')||'<div class="of-r"><span class="v">没有附件</span></div>')+'</div>'
-  +(can?'<button class="of-gen xr-imp" id="xr-di" type="button">导入到「'+esc(xrCatName(w.cat))+'」</button>':'<p class="of-hint">「其他」分区的附件只能下载，不会导入到应用里。</p>')
-  +'<div class="of-ops"><button class="of-mini" id="xr-de" type="button">编辑</button><button class="of-mini" id="xr-dp" type="button">导出作品包</button><button class="of-mini" id="xr-dpub" type="button">'+(w.pub?'从广场撤下':'发布到广场')+'</button><button class="of-mini" id="xr-dd" type="button" style="color:#ff3b30">删除</button></div></div>';
- wrap.appendChild(ov);const g=s=>ov.querySelector(s);
- g('#xr-dx').onclick=()=>ov.remove();
+  +'<div class="of-gh">附件 · '+w.files.length+' 份</div><div class="of-g">'+(w.files.map((f,i)=>'<div class="of-r"><div class="of-wbt"><b>'+esc(f.name)+'</b><small>'+xrSize(f.size||0)+'</small></div><button class="of-mini" data-dl="'+i+'" type="button">下载</button></div>').join('')||'<div class="of-r"><span class="v">没有附件</span></div>')+'</div>'
+  +(w.pubDirty?'<p class="of-hint">本地已修改，广场尚未同步，请点击「更新广场作品」。</p>':'')+(can?'<button class="of-gen xr-imp" id="xr-di" type="button">导入到「'+esc(xrCatName(w.cat))+'」</button>':'<p class="of-hint">「其他」分区的附件只能下载，不会导入到应用里。</p>')
+  +'<div class="of-ops"><button class="of-mini" id="xr-de" type="button">编辑</button><button class="of-mini" id="xr-dp" type="button">导出作品包</button><button class="of-mini" id="xr-dpub" type="button">'+(w.pub?'从广场撤下':'发布到广场')+'</button>'+(w.pub?'<button class="of-mini" id="xr-dupdate" type="button">更新广场作品</button>':'')+(w.pubPrevious||w.pubUnverified?'<button class="of-mini" id="xr-dcleanup" type="button">清理旧版 / 未验证发布</button>':'')+'<button class="of-mini" id="xr-dd" type="button" style="color:#ff3b30">删除</button></div></div>';
+ wrap.appendChild(ov);const g=s=>ov.querySelector(s);let publishing=false;const refresh=()=>{ov.remove();xrDetail(w.id)};const setBusy=b=>{publishing=b;for(const id of ['#xr-de','#xr-dpub','#xr-dupdate','#xr-dcleanup','#xr-dd','#xr-dx']){const el=g(id);if(el)el.disabled=b}};
+ g('#xr-dx').onclick=()=>{if(!publishing)ov.remove()};
  ov.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{const f=w.files[+b.dataset.dl];if(f)xsjDl(xrBlob(f),f.name)});
  if(can)g('#xr-di').onclick=()=>xrImportWork(w);
  g('#xr-de').onclick=()=>{ov.remove();xrForm(w)};
  g('#xr-dp').onclick=()=>{xsjDl(new Blob([JSON.stringify(xrPackWorks([w]))],{type:'application/json;charset=utf-8'}),xrSafe(w.title)+'.xsjwork.json');toast('已导出作品包')};
+ const blocked=()=>{if(w.pubPrevious||w.pubUnverified){toast('请先清理旧版或未验证发布');return true}return false};
+ if(g('#xr-dcleanup'))g('#xr-dcleanup').onclick=async()=>{if(publishing||!confirm('确认撤下未验证发布或已被新版替代的旧作品？本地附件不会删除。'))return;setBusy(true);try{for(const key of ['pubUnverified','pubPrevious'])if(w[key]){await xrRemovePublic(w[key]);delete w[key];save()}toast('已清理');refresh()}catch(e){toast('清理失败：'+e.message,4800);refresh()}finally{setBusy(false)}};
  g('#xr-dpub').onclick=async()=>{
-  if(w.pub){if(!confirm('从广场撤下「'+w.title+'」？你本地的作品仍然保留。'))return;
-   try{await xrApi('/api/works/'+w.pub.id,{method:'DELETE',headers:{'X-Delete-Token':w.pub.token}})}catch(e){if(!/不存在/.test(e.message))return toast(e.message,4200)}
-   delete w.pub;save();ov.remove();xrDetail(w.id);return toast('已从广场撤下')}
+  if(publishing||blocked())return;
+  if(w.pub){if(!confirm('从广场撤下「'+w.title+'」？你本地的作品仍然保留。'))return;setBusy(true);
+   try{await xrRemovePublic(w.pub);delete w.pub;delete w.pubDirty;save();refresh();toast('已从广场撤下')}catch(e){toast(e.message,4200)}finally{setBusy(false)}return}
   if(!w.files.length)return toast('没有附件，不能发布');
-  if(!confirm('发布后所有人都能在广场看到并下载「'+w.title+'」，马甲显示为「'+((xrAlias()||{}).name||'匿名')+'」，作者名显示为「'+(w.author||'佚名')+'」。确定发布吗？'))return;
-  try{toast('正在发布…');const r=await xrApi('/api/works',xrJsonOpt('POST',{title:w.title,author:w.author,cat:w.cat,desc:w.desc,poster:xrAlias(),files:w.files.map(f=>({name:f.name,mime:f.mime,enc:f.enc==='b'?'b':'t',data:f.data}))}));
-   w.pub={id:r.id,token:r.token};save();ov.remove();xrDetail(w.id);toast('已发布到广场')}catch(e){toast('发布失败：'+e.message,4200)}};
- g('#xr-dd').onclick=async()=>{if(!confirm('从仓库删除「'+w.title+'」？'+(w.pub?'它在广场上的也会一起撤下。':'已经导入到应用里的内容不受影响。')))return;if(w.pub){try{await xrApi('/api/works/'+w.pub.id,{method:'DELETE',headers:{'X-Delete-Token':w.pub.token}})}catch(e){}}const R=RPO();R.works=R.works.filter(x=>x.id!==w.id);save();repoRender();toast('已删除')}}
+  if(!confirm('将「'+w.title+'」的全部 '+w.files.length+' 份附件发布到共享广场？'))return;
+  setBusy(true);try{toast('正在发布并核对附件…');w.pub=await xrPublishChecked(w);delete w.pubDirty;save();refresh();toast('已发布 '+w.files.length+' 份附件')}catch(e){toast('发布失败：'+e.message,4800);if(w.pubUnverified)refresh()}finally{setBusy(false)}};
+ if(g('#xr-dupdate'))g('#xr-dupdate').onclick=async()=>{
+  if(publishing||blocked())return;if(!w.files.length)return toast('没有附件，不能更新');
+  if(!confirm('将最新的 '+w.files.length+' 份附件重新发布到共享广场？新版核对完整后才撤下旧版；旧版点赞和链接可能不会保留。'))return;
+  setBusy(true);const previous=w.pub;try{toast('正在更新并核对全部附件…');const next=await xrPublishChecked(w);w.pub=next;w.pubPrevious=previous;delete w.pubDirty;save();try{await xrRemovePublic(previous);delete w.pubPrevious;save();toast('广场已更新，全部 '+next.fileCount+' 份附件已核对')}catch(e){toast('新版已发布，旧版撤下失败，请点击清理旧版',4800)}refresh()}catch(e){toast('更新失败，旧版和本地附件均保留：'+e.message,5200);if(w.pubUnverified)refresh()}finally{setBusy(false)}};
+ g('#xr-dd').onclick=async()=>{if(publishing||blocked())return;if(!confirm('从仓库删除「'+w.title+'」？'+(w.pub?'它在广场上的也会一起撤下。':'已经导入到应用里的内容不受影响。')))return;setBusy(true);try{if(w.pub)await xrRemovePublic(w.pub);const R=RPO();R.works=R.works.filter(x=>x.id!==w.id);save();repoRender();toast('已删除')}catch(e){toast('删除失败：'+e.message,4200)}finally{setBusy(false)}}}
 const XR_HINT={world:'支持 .json（世界书包 / 酒馆世界书）、.txt、.md、.docx',preset:'支持 .json 预设包，或纯文本（导入时选线上 / 线下）',persona:'支持 .json 人设包，或纯文本（导入时选角色 / 用户）',sticker:'推荐用「从本机已有内容选取」按分组打包（带描述词）；也可以直接添加多张图片，会自动压缩',chat:'.css 或 .txt 文件',voice:'.json 心声预设，或 .html 模板',offline:'.css 或 .txt 文件',other:'任意文件，每个不超过 3MB'};
 function xrForm(w){const wrap=$('#v-repo .of-wrap');if(!wrap)return;const isNew=!w;
  const d=w?{title:w.title,author:w.author||'',cat:w.cat,desc:w.desc||'',files:w.files.map(f=>({...f}))}:{title:'',author:RPO().lastAuthor||'',cat:XRS.cat!=='all'?XRS.cat:'world',desc:'',files:[]};
@@ -12317,8 +12332,8 @@ function xrForm(w){const wrap=$('#v-repo .of-wrap');if(!wrap)return;const isNew=
  g('#xr-fs').onclick=()=>{sync();const t=d.title.trim();if(!t)return toast('先填写作品名');
   if(!d.files.length&&!confirm('还没有添加附件，仍要保存吗？'))return;
   const R=RPO(),o={title:t.slice(0,40),author:d.author.trim().slice(0,30),cat:d.cat,desc:d.desc.trim(),files:d.files};
-  if(isNew)R.works.unshift(Object.assign({id:uid(),ts:Date.now()},o));else Object.assign(w,o);
-  R.lastAuthor=o.author;save();repoRender();toast(isNew?'已上传到仓库':'已保存');xrQuota()}}
+  if(isNew)R.works.unshift(Object.assign({id:uid(),ts:Date.now()},o));else{Object.assign(w,o);if(w.pub)w.pubDirty=true}
+  R.lastAuthor=o.author;save();repoRender();if(!isNew&&w.pub){xrDetail(w.id);toast('本地已保存，请点击「更新广场作品」同步全部附件',4200)}else toast(isNew?'已上传到仓库':'已保存');xrQuota()}}
 
 /* ---- 广场（共用仓库服务器） ---- */
 let xrPlTok=0;
@@ -12335,7 +12350,7 @@ async function xrPlazaDetail(it){const wrap=$('#v-repo .of-wrap');if(!wrap)retur
  const mine=RPO().works.find(x=>x.pub&&x.pub.id===it.id),can=!!XR[w.cat],ov=document.createElement('div');ov.className='of-ov';
  ov.innerHTML='<div class="of-top"><h1><button class="of-bk" id="xp-x" type="button">广场</button></h1></div><div class="of-fan"><div class="xr-hd"><h2>'+esc(w.title)+'</h2><p>'+esc((w.author||'佚名')+' · '+xrCatName(w.cat)+' · '+new Date(w.ts).toLocaleDateString('zh-CN'))+'</p></div>'
   +(w.desc?'<div class="of-g"><div class="of-r"><span class="xr-desc">'+esc(w.desc)+'</span></div></div>':'')
-  +'<div class="of-gh">附件</div><div class="of-g">'+(w.files.map((f,i)=>'<div class="of-r"><div class="of-wbt"><b>'+esc(f.name)+'</b><small>'+xrSize(f.size||0)+'</small></div><button class="of-mini" data-dl="'+i+'" type="button">下载</button></div>').join('')||'<div class="of-r"><span class="v">没有附件</span></div>')+'</div>'
+  +'<div class="of-gh">附件 · '+w.files.length+' 份</div><div class="of-g">'+(w.files.map((f,i)=>'<div class="of-r"><div class="of-wbt"><b>'+esc(f.name)+'</b><small>'+xrSize(f.size||0)+'</small></div><button class="of-mini" data-dl="'+i+'" type="button">下载</button></div>').join('')||'<div class="of-r"><span class="v">没有附件</span></div>')+'</div>'
   +(can?'<button class="of-gen xr-imp" id="xp-i" type="button">导入到「'+esc(xrCatName(w.cat))+'」</button>':'<p class="of-hint">「其他」分区的附件只能下载。</p>')
   +'<div class="of-ops"><button class="of-mini" id="xp-s" type="button">保存到我的仓库</button>'+(mine?'':'<button class="of-mini" id="xp-r" type="button" style="color:#ff3b30">举报</button>')+'</div></div>';
  wrap.appendChild(ov);const g=s=>ov.querySelector(s);
