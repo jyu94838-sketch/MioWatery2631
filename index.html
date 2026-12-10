@@ -3293,6 +3293,9 @@ html[data-theme="dark"] #v-iff .iff-wbi input{accent-color:#af9c84}
         <select id="mio-role-voice-role" style="width:100%;font:inherit;color:var(--ink);background:var(--fld);border:1px solid var(--line);border-radius:9px;padding:9px"></select>
         <p class="note">没有专属设置的角色使用静音语音。保存后可以试听，单项留空会沿用全局设置。</p>
         <div id="mio-role-voice-fields" hidden>
+            <label for="mio-rvoice-preset">声音预设</label>
+            <select id="mio-rvoice-preset" style="width:100%;font:inherit;color:var(--ink);background:var(--fld);border:1px solid var(--line);border-radius:9px;padding:9px"></select>
+            <button type="button" class="btn" id="mio-rvoice-apply-preset" disabled>应用到当前角色</button>
             <label for="mio-rvoice-id">音色 ID</label><input id="mio-rvoice-id" maxlength="120" autocomplete="off">
             <label for="mio-rvoice-model">语音模型</label><input id="mio-rvoice-model" list="mio-voice-models" maxlength="120" autocomplete="off">
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
@@ -3303,6 +3306,12 @@ html[data-theme="dark"] #v-iff .iff-wbi input{accent-color:#af9c84}
             <button type="button" class="btn fill" id="mio-rvoice-save">保存角色设置</button>
             <button type="button" class="btn" id="mio-rvoice-test">试听</button>
             <button type="button" class="btn" id="mio-rvoice-reset">恢复静音</button>
+            <details style="margin-top:12px">
+                <summary>保存为声音预设</summary>
+                <label for="mio-rvoice-preset-name">预设名称</label>
+                <input id="mio-rvoice-preset-name" maxlength="30" autocomplete="off" placeholder="输入自定义名称">
+                <button type="button" class="btn" id="mio-rvoice-save-preset">保存预设</button>
+            </details>
         </div>
     </div>
     <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><div class="cap" style="margin-top:0">Voice Worldbook</div><p class="note">可以专门写角色说话的语气、停顿、情绪与音色要求。保存后作为普通世界书参与提示词注入。</p><button class="btn" id="add-voice-world" type="button">＋ Add Voice Worldbook</button><button class="btn" id="manage-voice-worlds" type="button">View / Manage Worldbooks</button>
@@ -6793,6 +6802,18 @@ function mioRoleVoiceConfig(pid,owner=S.activeUserProfile){
 function mioBindRoleVoiceSettings(){
  const select=$('#mio-role-voice-role'),panel=$('#mio-role-voice-fields');
  const test=$('#mio-rvoice-test'),owner=S.activeUserProfile;
+ const ownerProfile=S.userProfiles.find(profile=>profile.id===owner);
+ const presetSelect=$('#mio-rvoice-preset'),presetName=$('#mio-rvoice-preset-name');
+ const applyPreset=$('#mio-rvoice-apply-preset');
+ const presets=()=>Array.isArray(ownerProfile?.voicePresets)?ownerProfile.voicePresets:[];
+ const refreshPresets=(selectedId=presetSelect.value)=>{
+  const options=presets();
+  presetSelect.replaceChildren(new Option(options.length?'选择已保存的预设':'暂无声音预设',''),
+   ...options.map(preset=>new Option(preset.name,preset.id)));
+  presetSelect.disabled=!options.length;
+  if(options.some(preset=>preset.id===selectedId))presetSelect.value=selectedId;
+  applyPreset.disabled=!presetSelect.value;
+ };
  const roles=S.personas.filter(role=>role.boundUser===owner);
  const selected=select.value;
  select.replaceChildren(new Option(roles.length?'请选择角色':'当前资料没有已绑定角色',''),
@@ -6825,6 +6846,28 @@ function mioBindRoleVoiceSettings(){
   return values;
  };
  select.onchange=refresh;
+ presetSelect.onchange=()=>{applyPreset.disabled=!presetSelect.value};
+ $('#mio-rvoice-save-preset').onclick=()=>{
+  const role=currentRole(),values=role&&read();
+  if(!values||!ownerProfile||!S.userProfiles.includes(ownerProfile))return;
+  if(!Object.keys(values).length)return toast('请先设置至少一项角色语音参数');
+  const name=presetName.value.trim();
+  if(!name)return toast('请输入预设名称');
+  const nameKey=name.normalize('NFKC').toLowerCase();
+  if(presets().some(preset=>String(preset.name).normalize('NFKC').toLowerCase()===nameKey))return toast('已有同名预设，请换个名称');
+  const settings=Object.fromEntries(mioRoleVoiceFieldsSpec.map(([,key,defaultValue])=>[key,values[key]??S.cfg[key]??defaultValue]));
+  const preset={id:uid(),name,settings};
+  ownerProfile.voicePresets=[...presets(),preset];
+  presetName.value='';
+  save();refreshPresets(preset.id);toast('声音预设已保存');
+ };
+ applyPreset.onclick=()=>{
+  const role=currentRole(),preset=presets().find(item=>item.id===presetSelect.value);
+  if(!role||!preset||!S.userProfiles.includes(ownerProfile))return;
+  CC(role.id).voiceOverride={...preset.settings};
+  save();refresh();toast('已应用声音预设');
+ };
+ refreshPresets();
  $('#mio-rvoice-save').onclick=()=>{
   const role=currentRole(),values=role&&read();
   if(!values)return;
