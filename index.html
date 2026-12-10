@@ -2453,7 +2453,7 @@ button.feed-follow-plus{padding:0;cursor:pointer}
 #vcus{position:fixed;inset:0;z-index:10200;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;animation:iosf .2s ease}
 #vcus .vc-host{display:block;width:min(100%,420px);max-height:88vh;overflow:auto;-webkit-overflow-scrolling:touch}
 </style>
-<style id="mio-voice-message-update">#msgs .voice-msg .voice-play.playing .voice-arrow:before{width:7px;height:10px;border:0;border-left:2px solid currentColor;border-right:2px solid currentColor;margin:0}#msgs .mio-voice-caption{max-width:100%;padding:8px 10px;border-radius:10px;background:var(--p);color:var(--ink);font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;display:flex;align-items:flex-start;gap:8px}#msgs .mio-voice-caption span{flex:1;min-width:0}#msgs .mio-voice-caption button{flex:none;font-size:11px;color:var(--sub);padding:2px 0}</style><style id="mio-chat-voice-style-v2">
+<style id="mio-voice-message-update">#msgs .voice-msg .voice-play.playing .voice-arrow:before{width:7px;height:10px;border:0;border-left:2px solid currentColor;border-right:2px solid currentColor;margin:0}#msgs .mio-voice-caption{max-width:100%;padding:8px 10px;border-radius:10px;background:var(--p);color:var(--ink);font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;display:flex;align-items:flex-start;gap:8px}#msgs .mio-voice-caption{width:fit-content;border-radius:14px;align-self:flex-start;background:var(--ai);font-size:var(--chat-font-size,14px)}#msgs .r.me .mio-voice-caption,#msgs .r.me .mio-voice-translation{align-self:flex-end}#msgs .r.me .mio-voice-translation{margin-inline:0 12px}#msgs .mio-voice-caption span{flex:1;min-width:0}#msgs .mio-voice-caption button{flex:none;font-size:11px;color:var(--sub);padding:2px 0}</style><style id="mio-chat-voice-style-v2">
 #msgs .voice-msg{min-width:112px;max-width:min(214px,70vw);cursor:pointer}
 #msgs .voice-msg .voice-play{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;color:inherit;background:transparent;outline:0;cursor:pointer}
 #msgs .voice-msg .voice-arrow{width:24px;height:24px;background:transparent;color:inherit;border:1px solid currentColor;box-shadow:none;opacity:.92}
@@ -6846,7 +6846,70 @@ function mioPlayChatVoice(m,button){
  }catch(e){mioStopChatVoice();toast('无法播放这条语音')}
 }
 function mioVoiceKnownText(m){const v=String(m.voiceTranscript||m.content||'').trim();return /^\[?(?:语音消息|语音)\]?$/.test(v)?'':v}
-async function mioVoiceText(m,h,pid,quiet=false){if(!m.audio||m.recalled||S.chats[pid]!==h||!h?.includes(m))return;if(quiet&&!CC(pid).voiceAutoText)return;if(mioVoiceJobs.has(m)){if(!quiet)toast('正在转文字');return}const owner=S.activeUserProfile;const known=mioVoiceKnownText(m);if(known){m.voiceTranscript=known;if(!quiet)m.voiceTextOpen=true;save();if(cur===pid)draw();return}if(!m.audio||m.audio==='simulated-voice')return toast('这条语音没有可识别内容');const cfg=earCfg();if(!cfg.earKey||!cfg.earBase)return toast('请先在设置 → MiniMax API填写支持音频输入的听觉模型');if(!/^data:audio\//i.test(m.audio))return toast('此音频格式暂不支持转文字');mioVoiceJobs.add(m);if(!quiet)toast('正在转文字…');try{const r=await fetch(m.audio),ab=await r.arrayBuffer(),buf=await clipDecode(ab),wav=await clipResample(buf,0,Math.min(buf.duration,120));const text=await clipListen(clipB64(clipWav(wav.pcm,16000)),{...cfg,earPrompt:'请逐字转录音频中听到的发言，保留原语言。只返回转录文字，不要解释。'});if(S.activeUserProfile!==owner||S.chats[pid]!==h||!h.includes(m)||m.recalled)return;m.voiceTranscript=text;if(!quiet)m.voiceTextOpen=true;save();if(cur===pid)draw()}catch(e){if(!quiet)toast('转文字失败：'+e.message)}finally{mioVoiceJobs.delete(m)}}
+const mioVoiceTranslationJobs=new WeakMap(),mioVoiceTranslationFailures=new WeakMap();
+const mioVoiceTranslationLang='简体中文';
+const mioVoiceCompareText=text=>String(text||'').normalize('NFKC').replace(/[\s\p{P}\p{S}]/gu,'').toLowerCase();
+function mioVoiceDistinctTranslation(text,translation){
+ const value=String(translation||'').trim();
+ return value&&mioVoiceCompareText(value)!==mioVoiceCompareText(text)?value:'';
+}
+function mioVoiceExistingTranslation(m,text){
+ const saved=m.voiceTranslation;
+ if(saved?.source===text)return saved.text;
+ if(String(m.content||'').trim()===text&&m.trLang===mioVoiceTranslationLang&&m.tr){
+  const translated=mioVoiceDistinctTranslation(text,m.tr);
+  if(translated)return translated;
+ }
+}
+function mioVoiceTranslate(m,text,pid){
+ const known=mioVoiceExistingTranslation(m,text);
+ if(known!==undefined)return Promise.resolve(known);
+ if(!(S.cfg?.key||S.cfg?.secondaryKey)||mioVoiceTranslationFailures.get(m)===text)return Promise.resolve('');
+ const existing=mioVoiceTranslationJobs.get(m);
+ if(existing?.text===text)return existing.promise;
+ const owner=S.activeUserProfile,history=S.chats[pid];
+ const valid=()=>S.activeUserProfile===owner&&S.chats[pid]===history&&history?.includes(m)&&!m.recalled&&mioVoiceKnownText(m)===text;
+ const promise=Promise.resolve().then(async()=>{
+  if(!valid())return '';
+  const result=mioVoiceDistinctTranslation(text,await translateMsg(text,mioVoiceTranslationLang,true));
+  if(!valid())return '';
+  m.voiceTranslation={source:text,text:result};
+  save();
+  return result;
+ }).catch(()=>{
+  if(valid())mioVoiceTranslationFailures.set(m,text);
+  return '';
+ }).finally(()=>{
+  if(mioVoiceTranslationJobs.get(m)?.promise===promise)mioVoiceTranslationJobs.delete(m);
+ });
+ mioVoiceTranslationJobs.set(m,{text,promise});
+ return promise;
+}
+function mioVoiceCaption(row,m,pid){
+ const source=mioVoiceKnownText(m);
+ if(!source||!(m.voiceTextOpen??CC(pid).voiceAutoText))return;
+ const column=row.querySelector('.col'),text=document.createElement('div');
+ text.className='mio-voice-caption';
+ const body=document.createElement('span');
+ body.textContent=source;
+ const hide=document.createElement('button');
+ hide.type='button';
+ hide.textContent='收起';
+ hide.onclick=event=>{event.stopPropagation();m.voiceTextOpen=false;save();draw()};
+ text.append(body,hide);
+ column.append(text);
+ const show=translation=>{
+  if(translation&&!column.querySelector('.mio-voice-translation')){
+   text.insertAdjacentHTML('afterend',trBoxHTML({tr:translation},'mio-voice-translation'));
+  }
+ };
+ const known=mioVoiceExistingTranslation(m,source);
+ if(known!==undefined)show(known);
+ else void mioVoiceTranslate(m,source,pid).then(translation=>{
+  if(row.isConnected&&mioVoiceKnownText(m)===source&&(m.voiceTextOpen??CC(pid).voiceAutoText))show(translation);
+ });
+}
+async function mioVoiceText(m,h,pid,quiet=false){if(!m.audio||m.recalled||S.chats[pid]!==h||!h?.includes(m))return;if(quiet&&!CC(pid).voiceAutoText)return;if(mioVoiceJobs.has(m)){if(!quiet)toast('正在转文字');return}const owner=S.activeUserProfile;if(!quiet)mioVoiceTranslationFailures.delete(m);const known=mioVoiceKnownText(m);if(known){m.voiceTranscript=known;if(!quiet)m.voiceTextOpen=true;save();if(cur===pid)draw();return}if(!m.audio||m.audio==='simulated-voice')return toast('这条语音没有可识别内容');const cfg=earCfg();if(!cfg.earKey||!cfg.earBase)return toast('请先在设置 → MiniMax API填写支持音频输入的听觉模型');if(!/^data:audio\//i.test(m.audio))return toast('此音频格式暂不支持转文字');mioVoiceJobs.add(m);if(!quiet)toast('正在转文字…');try{const r=await fetch(m.audio),ab=await r.arrayBuffer(),buf=await clipDecode(ab),wav=await clipResample(buf,0,Math.min(buf.duration,120));const text=await clipListen(clipB64(clipWav(wav.pcm,16000)),{...cfg,earPrompt:'请逐字转录音频中听到的发言，保留原语言。只返回转录文字，不要解释。'});if(S.activeUserProfile!==owner||S.chats[pid]!==h||!h.includes(m)||m.recalled)return;m.voiceTranscript=text;if(!quiet)m.voiceTextOpen=true;save();if(cur===pid)draw()}catch(e){if(!quiet)toast('转文字失败：'+e.message)}finally{mioVoiceJobs.delete(m)}}
 function mioPickRoleVoice(rows){
  const candidates=[];
  rows.forEach(({text,ordinary},index)=>{
@@ -6879,7 +6942,7 @@ function bub(m,i,first,last){
   if(me&&i>=0&&CC(cur).readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);r.querySelector('.bw').appendChild(receipt)}
   if(!me&&m.reasoning&&S.cfg.showRsn!==false){const w=document.createElement('div');w.className='rsn';w.innerHTML='<button type="button" class="rsn-h">思维链<i>›</i></button><div class="rsn-b">'+esc(m.reasoning)+'</div>';w.querySelector('.rsn-h').onclick=ev=>{ev.stopPropagation();w.classList.toggle('on')};const bw=r.querySelector('.bw');bw.parentNode.insertBefore(w,bw)}
   const el=r.querySelector('.m'),sk=m.stk&&S.stickers.find(x=>x.id===m.stk);
-  if(m.clip){clipRender(el,m)}else if(m.fcard){el.classList.add('fc-msg');el.innerHTML=fmCardHTML(m.fcard)}else if(m.xj){el.classList.add('fc-msg');el.innerHTML=xjCardHTML(m.xj)}else if(m.yt&&window.ytMsgHTML){el.classList.add('msc-msg');r.classList.add('msc-row');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0','clip-path:none','filter:none','overflow:visible'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=window.ytMsgHTML(m.yt);el.addEventListener('click',ev=>{if(multiSelectMode)return;ev.preventDefault();ev.stopPropagation();window.ytOpen(m.yt)})}else if(m.music){el.classList.add('msc-msg');r.classList.add('msc-row');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0','clip-path:none','filter:none','overflow:visible'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=musicMsgHTML(m.music);el.addEventListener('click',ev=>{if(multiSelectMode)return;ev.preventDefault();ev.stopPropagation();musicMsgOpen(m.music)})}else if(m.life){el.classList.add('lf-msg');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=lifeCardHTML(m)}else if(m.kin){el.classList.add('kn-msg');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=kinMsgHTML(m)}else if(m.transfer){el.classList.add('tf-msg');el.innerHTML=trfCardHTML(m)}else if(m.photoText){el.classList.add('photo-text-msg');el.innerHTML='<div class="pt-card">'+esc(m.photoText)+'</div>'}else if(m.image){el.classList.add('image-msg');el.innerHTML=`${m.content?`<div>${esc(m.content)}</div>`:''}<img src="${esc(m.image)}" alt="聊天图片" style="display:block;max-width:min(240px,62vw);max-height:320px;object-fit:contain;border-radius:12px;margin-top:${m.content?'6px':'0'}">`}else if(sk){el.classList.add('stk');el.innerHTML=`<img src="${sk.src}" alt="">`}else if(m.audio){el.classList.add('voice-msg');el.innerHTML=`<span class="voice-play" role="button" tabindex="0" aria-label="播放语音"><span class="voice-arrow" aria-hidden="true"></span><span class="voice-wave" aria-hidden="true">${'<i></i>'.repeat(9)}</span><span class="voice-seconds" aria-hidden="true"></span></span>`;const play=el.querySelector('.voice-play');const click=ev=>{if(multiSelectMode)return;if(msgLongPressed){msgLongPressed=false;ev.preventDefault();ev.stopPropagation();return}ev.preventDefault();ev.stopPropagation();mioPlayChatVoice(m,play)};el.onclick=click;play.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' ')click(ev)};mioVoiceObserve(m,play);if(mioChatVoiceMessage===m){mioChatVoiceButton=play;mioVoicePaintDuration(m,play);const a=mioChatVoiceAudio;play.classList.toggle('loading',!!a&&!a.paused&&a.readyState<3)}if((m.voiceTextOpen??CC(cur).voiceAutoText)&&mioVoiceKnownText(m)){const text=document.createElement('div');text.className='mio-voice-caption';const body=document.createElement('span');body.textContent=mioVoiceKnownText(m);const hide=document.createElement('button');hide.type='button';hide.textContent='收起';hide.onclick=ev=>{ev.stopPropagation();m.voiceTextOpen=false;save();draw()};text.append(body,hide);r.querySelector('.col').append(text)}}else {const _lp=lkParts(m.content);if(_lp)lkRender(el,_lp);else el.textContent=m.content}if(CC(cur).trOn&&m.trOpen&&m.role==='assistant'&&!m.image&&!m.audio&&!sk)r.querySelector('.col').insertAdjacentHTML('beforeend',trBoxHTML(m));$('#msgs').appendChild(r);$('#msgs').scrollTop=1e9;return el;
+  if(m.clip){clipRender(el,m)}else if(m.fcard){el.classList.add('fc-msg');el.innerHTML=fmCardHTML(m.fcard)}else if(m.xj){el.classList.add('fc-msg');el.innerHTML=xjCardHTML(m.xj)}else if(m.yt&&window.ytMsgHTML){el.classList.add('msc-msg');r.classList.add('msc-row');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0','clip-path:none','filter:none','overflow:visible'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=window.ytMsgHTML(m.yt);el.addEventListener('click',ev=>{if(multiSelectMode)return;ev.preventDefault();ev.stopPropagation();window.ytOpen(m.yt)})}else if(m.music){el.classList.add('msc-msg');r.classList.add('msc-row');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0','clip-path:none','filter:none','overflow:visible'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=musicMsgHTML(m.music);el.addEventListener('click',ev=>{if(multiSelectMode)return;ev.preventDefault();ev.stopPropagation();musicMsgOpen(m.music)})}else if(m.life){el.classList.add('lf-msg');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=lifeCardHTML(m)}else if(m.kin){el.classList.add('kn-msg');['background:none','padding:0','border:0','border-radius:0','box-shadow:none','outline:0'].forEach(d=>{const[a,b]=d.split(':');el.style.setProperty(a,b,'important')});el.innerHTML=kinMsgHTML(m)}else if(m.transfer){el.classList.add('tf-msg');el.innerHTML=trfCardHTML(m)}else if(m.photoText){el.classList.add('photo-text-msg');el.innerHTML='<div class="pt-card">'+esc(m.photoText)+'</div>'}else if(m.image){el.classList.add('image-msg');el.innerHTML=`${m.content?`<div>${esc(m.content)}</div>`:''}<img src="${esc(m.image)}" alt="聊天图片" style="display:block;max-width:min(240px,62vw);max-height:320px;object-fit:contain;border-radius:12px;margin-top:${m.content?'6px':'0'}">`}else if(sk){el.classList.add('stk');el.innerHTML=`<img src="${sk.src}" alt="">`}else if(m.audio){el.classList.add('voice-msg');el.innerHTML=`<span class="voice-play" role="button" tabindex="0" aria-label="播放语音"><span class="voice-arrow" aria-hidden="true"></span><span class="voice-wave" aria-hidden="true">${'<i></i>'.repeat(9)}</span><span class="voice-seconds" aria-hidden="true"></span></span>`;const play=el.querySelector('.voice-play');const click=ev=>{if(multiSelectMode)return;if(msgLongPressed){msgLongPressed=false;ev.preventDefault();ev.stopPropagation();return}ev.preventDefault();ev.stopPropagation();mioPlayChatVoice(m,play)};el.onclick=click;play.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' ')click(ev)};mioVoiceObserve(m,play);if(mioChatVoiceMessage===m){mioChatVoiceButton=play;mioVoicePaintDuration(m,play);const a=mioChatVoiceAudio;play.classList.toggle('loading',!!a&&!a.paused&&a.readyState<3)}mioVoiceCaption(r,m,cur)}else {const _lp=lkParts(m.content);if(_lp)lkRender(el,_lp);else el.textContent=m.content}if(CC(cur).trOn&&m.trOpen&&m.role==='assistant'&&!m.image&&!m.audio&&!sk)r.querySelector('.col').insertAdjacentHTML('beforeend',trBoxHTML(m));$('#msgs').appendChild(r);$('#msgs').scrollTop=1e9;return el;
 }
 function applyChatWall(){const v=$('#v-chat');if(!v)return;const u=(CC(cur).wall||S.chatWall||'');v.style.backgroundImage=u?`url("${String(u).replace(/"/g,'%22')}")`:'';v.style.backgroundSize='cover';v.style.backgroundPosition='center';v.classList.toggle('has-wall',!!u)}
 function pickWall(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>{const f=i.files&&i.files[0];if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.82))};im.src=URL.createObjectURL(f)};i.click()}
@@ -9753,11 +9816,11 @@ function langPick(o){
   if(e.target===el)el.classList.remove('on')};
 }
 /* translation */
-async function translateMsg(text,lang){
+async function translateMsg(text,lang,voice=false){
  const sec=S.cfg.secondaryKey&&(S.cfg.secondaryBase||S.cfg.base),cfg=sec?{base:S.cfg.secondaryBase||S.cfg.base,key:S.cfg.secondaryKey,model:S.cfg.secondaryModel||S.cfg.model,temp:.2}:Object.assign({},S.cfg,{temp:.2});
- return await ask([{role:'system',content:'你是一个只输出译文的翻译引擎。把用户给出的文本翻译成「'+lang+'」。保留原有的语气、表情符号和换行；原文里已经是「'+lang+'」的部分保持原样；不要解释，不要添加引号或任何额外内容。'},{role:'user',content:text}],null,{},cfg);
+ return await ask([{role:'system',content:'你是一个只输出译文的翻译引擎。把用户给出的文本翻译成「'+lang+'」。保留原有的语气、表情符号和换行；原文里已经是「'+lang+'」的部分保持原样；不要解释，不要添加引号或任何额外内容。'+(voice?' 这是语音转录。粤语（如唔、喺、嘅、佢、返嚟）、其他汉语方言和外语请务必译成自然的口语普通话；普通话原文请逐字返回，繁体字和标点也保持原样，不做润色。普通话里的人名、称呼和单独的品牌名不要误判为外语。':'')},{role:'user',content:text}],null,{},cfg);
 }
-function trBoxHTML(m){return '<div class="tr-box">'+(m.trLoading?'翻译中…':m.trErr?'翻译失败：'+esc(m.trErr):esc(m.tr||''))+'</div>'}
+function trBoxHTML(m,extraClass=''){return '<div class="tr-box'+(extraClass?' '+extraClass:'')+'">'+(m.trLoading?'翻译中…':m.trErr?'翻译失败：'+esc(m.trErr):esc(m.tr||''))+'</div>'}
 function trRender(i){const m=(S.chats[cur]||[])[i],row=$('#msgs .r[data-i="'+i+'"]');if(!row||!m)return;const old=row.querySelector('.tr-box');if(old)old.remove();if(m.trOpen)row.querySelector('.col').insertAdjacentHTML('beforeend',trBoxHTML(m))}
 async function trToggle(i){
  const cc=CC(cur),m=S.chats[cur][i],lang=cc.trTo||'简体中文',pid=cur;
