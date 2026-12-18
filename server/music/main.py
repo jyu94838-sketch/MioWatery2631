@@ -564,13 +564,13 @@ async def lyric(mid: str, u: User = Depends(auth)):
 # ---------------------------------------------------------------- 播放
 PLAYBACK_SLOTS = asyncio.Semaphore(6)
 
-async def upstream_url(u, mid, media_mid=None, song_type=0):
+async def upstream_url(u, mid, media_mid=None, song_type=0, standard=False):
     try:
         async with asyncio.timeout(24):
             async with PLAYBACK_SLOTS:
                 for attempt in range(2):
                     try:
-                        return await asyncio.wait_for(_upstream_url(u, mid, media_mid, song_type), timeout=10)
+                        return await asyncio.wait_for(_upstream_url(u, mid, media_mid, song_type, standard), timeout=10)
                     except (TimeoutError, httpx.TransportError):
                         if attempt:
                             raise
@@ -584,7 +584,7 @@ async def upstream_url(u, mid, media_mid=None, song_type=0):
         print("music playback upstream failure:", type(exc).__name__, flush=True)
         raise HTTPException(502, "QQ 音乐音源接口暂时异常，请稍后重试") from exc
 
-async def _upstream_url(u, mid, media_mid=None, song_type=0):
+async def _upstream_url(u, mid, media_mid=None, song_type=0, standard=False):
     cli = await need(u)
     if not media_mid:
         detail = await cli.song.get_detail(mid)
@@ -597,7 +597,9 @@ async def _upstream_url(u, mid, media_mid=None, song_type=0):
         media_mid = getattr(getattr(track, "file", None), "media_mid", "") or None
         song_type = getattr(track, "type", 0)
     info = SongFileInfo(mid=mid, media_mid=media_mid or None, song_type=song_type or 0)
-    for quality in QUALITIES:
+    # TwT can request a mobile-friendly stream. Only use URLs granted by QQ.
+    qualities = (SongFileType.MP3_128, SongFileType.ACC_96, SongFileType.MP3_320) if standard else QUALITIES
+    for quality in qualities:
         res = await cli.song.get_song_urls(file_info=[info], file_type=quality, credential=u.cred)
         for row in getattr(res, "data", []):
             purl = getattr(row, "purl", "")
@@ -612,9 +614,9 @@ async def _upstream_url(u, mid, media_mid=None, song_type=0):
     raise HTTPException(403, "没有可播放的地址（可能需要会员，或该歌曲不可用）")
 
 
-def make_token(u, mid, media_mid, typ, ttl=6 * 3600):
+def make_token(u, mid, media_mid, typ, ttl=6 * 3600, standard=False):
     payload = json.dumps(
-        {"u": u.uid, "m": mid, "mm": media_mid, "t": typ, "e": int(time.time()) + ttl},
+        {"u": u.uid, "m": mid, "mm": media_mid, "t": typ, "std": standard, "e": int(time.time()) + ttl},
         separators=(",", ":"),
     )
     b = base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
@@ -637,6 +639,7 @@ def read_token(token):
 
 
 class SongReq(BaseModel):
+    standard: bool = False
     mid: str
     mediaMid: str = ""
     type: int = 0
@@ -644,8 +647,8 @@ class SongReq(BaseModel):
 
 @app.post("/api/music/song")
 async def song(req: SongReq, u: User = Depends(auth)):
-    url, quality = await upstream_url(u, req.mid, req.mediaMid or None, req.type)
-    token = make_token(u, req.mid, req.mediaMid, req.type)
+    url, quality = await upstream_url(u, req.mid, req.mediaMid or None, req.type, req.standard)
+    token = make_token(u, req.mid, req.mediaMid, req.type, standard=req.standard)
     now = time.time()
     for k in [k for k, v in URL_CACHE.items() if v[1] <= now]:
         URL_CACHE.pop(k, None)
@@ -686,7 +689,7 @@ async def stream(token: str, request: Request):
     if hit and hit[1] > now:
         url = hit[0]
     else:
-        url, _ = await upstream_url(u, data["m"], data.get("mm") or None, data.get("t", 0))
+        url, _ = await upstream_url(u, data["m"], data.get("mm") or None, data.get("t", 0), data.get("std", False))
         URL_CACHE[token] = (url, now + 120)
         for k in [k for k, v in URL_CACHE.items() if v[1] < now]:
             URL_CACHE.pop(k, None)
