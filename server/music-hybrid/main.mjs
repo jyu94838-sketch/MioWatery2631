@@ -53,14 +53,21 @@ function authorized(value) {
   const a = Buffer.from(value), b = Buffer.from(access);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+const twtOrigin = 'https://twt-ovo.pages.dev';
 function send(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'X-Mio-Preview-Access, X-Access-Key', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Vary': 'Origin' });
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Access-Control-Allow-Origin': res.twtQR ? twtOrigin : origin, 'Access-Control-Allow-Headers': res.twtQR ? 'X-Access-Key, X-QR-Key' : 'X-Mio-Preview-Access, X-Access-Key', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Vary': 'Origin' });
   res.end(JSON.stringify(body));
 }
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'https://qr-preview.invalid');
-    if (req.headers.origin && req.headers.origin !== origin) return send(res, 403, { detail: 'Origin not allowed' });
+    res.twtQR = req.headers.origin === twtOrigin && /^\/managed\/login\/qr\/(key|create|check)$/.test(url.pathname);
+    if (res.twtQR && req.headers['x-qr-key']) {
+      const id = req.headers['x-qr-key'];
+      if (id.length>2048) return send(res,400,{detail:'Invalid QR key'});
+      url.searchParams.set('key', id);
+    }
+    if (!res.twtQR && req.headers.origin && req.headers.origin !== origin) return send(res, 403, { detail: 'Origin not allowed' });
     if (req.method === 'OPTIONS') return send(res, 200, { ok: true });
     if (req.method !== 'GET') return send(res, 405, { detail: 'Method not allowed' });
     if (url.pathname === '/health') return send(res, 200, { ok: true, configured: !!(access && secret) });
