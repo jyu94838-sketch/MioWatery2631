@@ -3403,7 +3403,7 @@ html[data-theme="dark"] #v-iff .iff-wbi input{accent-color:#af9c84}
 <div id="modal"><div><textarea></textarea><div class="bt"><button class="btn no">取消</button><button class="btn fill ok">保存</button></div></div></div>
 <div id="toast"></div>
 
-<script id="mio-online-loader" src="online.js?v=17" defer></script>
+<script id="mio-online-loader" src="online.js?v=18" defer></script>
 <script>
 (async function(){
 
@@ -3449,7 +3449,7 @@ async function __readStoredState(){const db=await __openStoreDB();let val;try{va
 async function __writeStoredState(serialized){const db=await __openStoreDB();await new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');tx.objectStore('state').put(serialized,'xsj');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||new Error('数据库写入失败'));tx.onabort=()=>reject(tx.error||new Error('数据库写入中断'))});db.close();}
 let S;try{S=await Promise.race([__readStoredState(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('本地存档恢复超时')),20000))])}catch(e){clearTimeout(__bootSlow);__bootMessage('本地存档读取失败，原数据已保留',true);window.dispatchEvent(new CustomEvent('mio-desktop-error',{detail:'本地存档读取失败，原数据已保留'}));console.error(e);return}
 S=Object.assign(DEF(),S||{});S.stickerGroups=S.stickerGroups||['默认'];S.stickers=(S.stickers||[]).map(x=>({...x,group:x.group||'默认'}));S.apiPresets=S.apiPresets||[];S.imagePresets=S.imagePresets||[];S.secondaryPresets=S.secondaryPresets||[];S.fonts=S.fonts||[];S.fontPresets=S.fontPresets||[];S.fontActive=S.fontActive||'sys';S.fontScale=S.fontScale||100;S.userProfiles=S.userProfiles||[];S.npcs=S.npcs||[];S.coread=Object.assign({books:[],goal:5,daily:{},char:'',notes:{},chats:{},cur:'',fs:18,view:'home'},S.coread||{});S.ctcGroups=S.ctcGroups||[];S.diaries=S.diaries||[];S.postDecorations=S.postDecorations||[];if(!S.userProfiles.length){S.userProfiles=[Object.assign({id:'u1'},S.me)];S.activeUserProfile='u1'};S.activeUserProfile=S.activeUserProfile||S.userProfiles[0].id;S.me=Object.assign({},S.userProfiles.find(x=>x.id===S.activeUserProfile)||S.me);
-const MEMK=['traditionalMemory','traditionalMemories','memoryEntries','vectorMemories','lastAutoSummaryCount'];
+const MEMK=['traditionalMemory','traditionalMemories','memoryEntries','vectorMemories','lastAutoSummaryCount','suppressGreeting'];
 S.chatsByUser=S.chatsByUser||{};S.memByUser=S.memByUser||{};S.cc=S.cc||{};
 {const first=S.userProfiles[0].id;
  if(!Object.keys(S.chatsByUser).length){S.chatsByUser[first]=S.chats||{};
@@ -7233,7 +7233,7 @@ function draw(){
   applyChatFont();applyChatWall();renderQBar();{const pn=$('#pm-narr');if(pn)pn.style.display=CC(cur).narrOn?'':'none'}
   const p=P(cur),h=S.chats[cur]=S.chats[cur]||[];
   if(p?.mioRoleAliasOf&&!p.mioRoleRevealed&&!document.hidden){const t=h.reduce((n,m)=>m.role==='assistant'&&!m.recalled?Math.max(n,Number(m.t)||0):n,0);if(t>(p.mioAliasSeen||0)){p.mioAliasSeen=t;save()}}
-  if(!h.length&&p.greet){h.push({role:'assistant',content:p.greet,t:Date.now()});save()}
+  if(!h.length&&p.greet&&!CC(cur).suppressGreeting){h.push({role:'assistant',content:p.greet,t:Date.now()});save()}
   if(mioStampReads(h,m=>m.role==='user'))save();
   const blocked=mioBlocked(p);$('#ta').placeholder=blocked?mioBlockedNotice(p):'输入一条信息';
   $('#ctitle').textContent=busy?'对方正在输入...':((CC(cur).roleNote||'').trim()||p.name);const roleNote=$('#chat-role-note');if(roleNote)roleNote.textContent='';$('#ucss').textContent=(S.themes.find(t=>t.id===CC(cur).css)||{}).css||'';mioAdaptiveApply();sIcon();srch(0);
@@ -7523,7 +7523,63 @@ const voiceByText=async()=>{ const target=cur,owner=S.activeUserProfile,history=
 
 $('#pm-narr').onclick=async()=>{$('#pm').classList.remove('on');const text=await askText('发送旁白','写下你的动作、神态、心理或环境，会以旁白形式显示在聊天里');if(text===null||!text.trim())return;S.chats[cur].push({role:'user',content:text.trim(),narr:1,t:Date.now()});save();draw()};
 $('#pm-offline').onclick=()=>{const p=P(cur);if(!p||p.boundUser!==S.activeUserProfile||mioBlocked(p))return toast('当前角色不可用');const o=ofS();if((OF.busy||OF.mem)&&o.char!==p.id)return toast('请等当前线下生成完成');$('#pm').classList.remove('on');o.char=p.id;o.tab='main';save();go('offline')};
-$('#clear').onclick=()=>{if(confirm('清空这段对话？')){S.chats[cur]=[];save();draw()}};
+function mioClearDialog(memory){
+ const id=cur,p=P(id),owner=S.activeUserProfile,chats=S.chats;
+ if(!p||p.boundUser&&p.boundUser!==owner)return toast('请切换到角色所属账号');
+ const title=memory?'删除所有记忆':'清空聊天记录';
+ const dlg=document.createElement('dialog');
+ dlg.className='mio-clear';dlg.setAttribute('aria-labelledby','mio-clear-title');
+ dlg.innerHTML='<h3 id="mio-clear-title">'+title+'？</h3><p></p>'+
+ (memory?'<label><input type="checkbox">同时清空线上聊天记录</label><small>保留的聊天原文仍可能作为近期上下文。</small>':'')+
+ '<footer><button autofocus>取消</button><button class="danger">确认'+(memory?'删除':'清空')+'</button></footer>';
+ dlg.querySelector('p').textContent='仅限当前账号的「'+p.name+'」。'+(memory?'将删除线上总结、笔记、向量记忆、线下全部幕的原文和总结，以及番外和 IF 线的总结。保留番外和 IF 线原文。':'将清空 '+(chats[id]?.length||0)+' 条线上消息，保留记忆和线下记录。')+'此操作无法撤销。';
+ document.body.append(dlg);dlg.onclose=()=>dlg.remove();
+ dlg.querySelector('button').onclick=()=>dlg.close();
+ dlg.querySelector('.danger').onclick=async()=>{
+  if(owner!==S.activeUserProfile||cur!==id||P(id)!==p||chats!==S.chats){dlg.close();return toast('当前会话已切换')}
+  const d=mioMainScene(p),branches=[d,...(S.iff?.stories||[]).filter(x=>x.cid===id&&(x.uid||p.boundUser)===owner)].filter(Boolean);
+  if(mioChatJobs.has(id)||PRO.busy.has(id)||window.__sumBusy||window.__cmpBusy||OF.busy||OF.mem||mioOfImageJobs.has(d)||branches.some(x=>mioBranchJobs.has(x))){dlg.close();return toast('正在生成，请结束后再清理')}
+  const clearChat=!memory||dlg.querySelector('input').checked,cc=CC(id),h=chats[id]||[];
+  dlg.oncancel=e=>e.preventDefault();dlg.querySelectorAll('button,input').forEach(b=>b.disabled=true);
+  const undo=[];
+  function patch(obj,changes){
+   for(const [k,value] of Object.entries(changes)){
+    const exists=Object.prototype.hasOwnProperty.call(obj,k),old=obj[k];
+    undo.push(()=>{if(exists)obj[k]=old;else delete obj[k]});
+    obj[k]=value;
+   }
+  }
+  // Replace the array so a summary started against the old chat cannot be committed.
+  patch(chats,{[id]:clearChat?[]:h.slice()});
+  patch(cc,{lastAutoSummaryCount:clearChat?0:h.length,autoSumFail:0});
+  if(clearChat)patch(cc,{suppressGreeting:true});
+  if(memory){
+   patch(cc,{traditionalMemory:'',traditionalMemories:[],memoryEntries:[],vectorMemories:[]});
+   if(d)patch(d,{msgs:[],scenes:[],mem:[],sceneNo:0,lastSum:0,autoImageTurns:0,autoImageAt:0});
+   for(const obj of branches)if(obj.branchMemory)patch(obj,{branchMemory:null});
+  }
+  const pack=S.memByUser[owner];
+  if(pack)patch(pack,{[id]:Object.fromEntries(MEMK.map(k=>[k,cc[k]]))});
+  const ok=await save();dlg.close();
+  if(!ok){undo.reverse().forEach(fn=>fn());return}
+  if(window.__lastPrompt?.id===id)window.__lastPrompt=null;
+  if(cur===id&&S.activeUserProfile===owner){
+   if(clearChat){
+    pendingQuote=null;multiSelectMode=false;selectedMsgIndices.clear();renderQBar();
+    $('#msgs').replaceChildren();$('#sres')?.replaceChildren();
+    if($('#v-chat').classList.contains('on'))draw();
+   }
+   if(memory){
+    if(S.off?.char===id)$('#of-list')?.replaceChildren();
+    rChatMemory();
+   }
+  }
+  toast(memory?'已删除记忆和线下记录'+(clearChat?'，已清空线上聊天':''):'已清空聊天记录');
+ };
+ dlg.showModal();
+}
+$('#clear').onclick=()=>mioClearDialog(false);
+
 $('#redo').onclick=()=>{
   if(busy)return;if(mioBlocked(P(cur)))return toast(mioBlockedNotice(P(cur)));if(!S.cfg.key)return toast('请先在设置里填写 API Key');const h=S.chats[cur];
   $('#pm').classList.remove('on');
@@ -7857,7 +7913,7 @@ function rChatMemory(){
     <div class="m3-mode"><i class="m3-dot"></i><b>${mode==='vector'?'向量模式':'传统模式'}</b><span>每次注入最近 ${Math.min(NOTE_KEEP,norm.length)} 张纸条${mode==='vector'?' + 语义检索':''}</span></div>
   </div>
 
-  <div class="is-h">自动总结</div>
+  <div class="is-g"><div class="is-c is-tap" role="button" tabindex="0" id="clear-memory"><span class="is-t"><b style="color:#e33742">删除所有记忆</b><small>同步清除线下记录，可同时清空线上聊天</small></span></div></div><div class="is-h">自动总结</div>
   <div class="is-g">
     <div class="is-c"><span class="is-t"><b>自动总结聊天记忆</b><small>${cc.autoSummary?(remain>0?'再聊 '+remain+' 条后生成下一张':'下一轮对话后生成'):'已关闭'}</small></span><span class="is-sw"><input type="checkbox" id="cs-auto-summary" ${cc.autoSummary?'checked':''}><i></i></span></div>
     <div class="is-c"><span class="is-t"><b>总结间隔</b><small>每隔多少条消息（20–2000）</small></span><input id="cs-summary-interval" class="mm-num" type="number" min="20" max="2000" step="20" value="${Number(cc.summaryInterval)||200}"></div>
@@ -7910,7 +7966,7 @@ function rChatMemory(){
   $$('#cbody [data-trad-save]').forEach(b=>b.onclick=()=>{normalizeTraditional();const id=b.dataset.tradSave,m=cc.traditionalMemories.find(x=>x.id===id);if(!m)return;m.text=$(`[data-trad-text="${CSS.escape(id)}"]`).value.trim();cc.traditionalMemory=cc.traditionalMemories.map(x=>x.text||'').filter(Boolean).join('\n');save();toast('传统记忆已保存');rChatMemory();const fold=$('#cs-traditional-fold');if(fold)fold.open=true});
   $$('#cbody [data-trad-delete]').forEach(b=>b.onclick=()=>{if(!confirm('确定删除这条传统记忆吗？'))return;normalizeTraditional();cc.traditionalMemories=cc.traditionalMemories.filter(x=>x.id!==b.dataset.tradDelete);cc.traditionalMemory=cc.traditionalMemories.map(x=>x.text||'').filter(Boolean).join('\n');save();rChatMemory();const fold=$('#cs-traditional-fold');if(fold)fold.open=true});
   $('#cs-save-summary-instruction').onclick=()=>{cc.summaryInstruction=$('#cs-summary-instruction').value;save();toast('自定义总结指令已保存')};
-  $('#cs-auto-summary').onchange=e=>{cc.autoSummary=e.target.checked;save()};$('#cs-summary-interval').onchange=e=>{cc.summaryInterval=Math.max(20,Math.min(2000,Number(e.target.value)||200));save()};$('#cs-ctx-n').onchange=e=>{const v=Math.round(Number(e.target.value));cc.ctxN=v>0?Math.min(1000,v):0;if(!cc.ctxN)e.target.value='';save();toast(cc.ctxN?'上下文读取 '+cc.ctxN+' 条':'已改用全局设置')};
+  $('#clear-memory').onclick=()=>mioClearDialog(true);$('#clear-memory').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}};$('#cs-auto-summary').onchange=e=>{cc.autoSummary=e.target.checked;save()};$('#cs-summary-interval').onchange=e=>{cc.summaryInterval=Math.max(20,Math.min(2000,Number(e.target.value)||200));save()};$('#cs-ctx-n').onchange=e=>{const v=Math.round(Number(e.target.value));cc.ctxN=v>0?Math.min(1000,v):0;if(!cc.ctxN)e.target.value='';save();toast(cc.ctxN?'上下文读取 '+cc.ctxN+' 条':'已改用全局设置')};
   $('#cs-summary-now').onclick=async()=>{const btn=$('#cs-summary-now');if(window.__sumBusy)return toast('正在生成中，请稍等');const a=Math.max(1,Number($('#cs-summary-start').value)||1),b=Math.min((S.chats[cur]||[]).length,Number($('#cs-summary-end').value)||((S.chats[cur]||[]).length));if(b<a)return toast('结束序号不能小于起始序号');window.__sumBusy=1;const t0=Date.now(),lab=btn.textContent;btn.disabled=true;btn.style.opacity='.55';const tick=()=>{btn.textContent='生成中… 已等待 '+Math.floor((Date.now()-t0)/1000)+' 秒'};tick();const iv=setInterval(tick,1000);toast('开始生成记忆条目，请稍等，不用重复点击');try{const count=await summarizeRange(cur,a-1,b,false);toast('已生成记忆条目（读取 '+count+' 条消息）');rChatMemory()}catch(e){toast('记忆总结失败：'+e.message)}finally{clearInterval(iv);window.__sumBusy=0;if(btn.isConnected){btn.disabled=false;btn.style.opacity='';btn.textContent=lab}}};
   $('#cs-vector-add').onclick=async()=>{const text=$('#cs-vector-new').value.trim();if(!text)return toast('先输入一条记忆');cc.vectorMemories=cc.vectorMemories||[];const item={id:uid(),text,embedding:null,createdAt:Date.now()};cc.vectorMemories.push(item);save();rChatMemory();if(S.cfg.key&&S.cfg.embeddingModel){try{item.embedding=await embedText(text);save();toast('已添加并生成向量')}catch(e){toast('记忆已保存，但向量生成失败：请检查 Embedding 模型/API')}}else toast('记忆已保存；配置 API 后可生成向量')};
   $$('#cbody [data-vmem-del]').forEach(b=>b.onclick=()=>{cc.vectorMemories=(cc.vectorMemories||[]).filter(m=>m.id!==b.dataset.vmemDel);save();rChatMemory()});
@@ -7958,6 +8014,7 @@ function rCset(){
   <div class="is-h">聊天</div>
   <div class="is-g">
     <div class="is-c is-tap" id="open-chat-memory"><span class="is-i" style="background:#af52de">${rpSvg('mm')}</span><span class="is-t"><b>记忆管理</b><small>生成总结条目、编辑删除记忆、自定义总结指令</small></span><span class="is-chev">${rpSvg('chr')}</span></div>
+    <div class="is-c is-tap" role="button" tabindex="0" id="clear-chat"><span class="is-t"><b style="color:#e33742">清空聊天记录</b><small>保留角色记忆和线下记录</small></span></div>
     <div class="is-c"><span class="is-t"><b>时间戳样式</b></span><select id="cs-ts" style="max-width:150px"><option value="">居中</option><option value="wx"${cc.tsMode==='wx'?' selected':''}>微信式（间隔 5 分钟）</option></select></div>
     <div class="is-c"><span class="is-t"><b>角色备注</b></span><input id="cs-role-note" class="is-inp" placeholder="留空显示原名" value="${esc(cc.roleNote||'')}"></div>
     <div class="is-c is-col"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-weight:400;font-size:17px">聊天字体大小</b><span class="is-v" id="cs-font-value">${Number(cc.fontSize)||14}px</span></div><input id="cs-font-size" type="range" min="11" max="20" step="1" value="${Number(cc.fontSize)||14}"></div>
@@ -7996,7 +8053,7 @@ function rCset(){
   <div class="is-g"><div class="is-c"><span class="is-i" style="background:#8e8e93">${rpSvg('no')}</span><span class="is-t"><b>拉黑此联系人</b></span><span class="is-sw"><input type="checkbox" id="cs-bl" ${p.blocked?'checked':''}><i></i></span></div></div>
   <div class="is-f">拉黑只影响此联系人，其他账号独立。</div>
 </div>`;
-  $('#open-chat-memory').onclick=()=>{csetPage='memory';rChatMemory()};
+  $('#clear-chat').onclick=()=>mioClearDialog(false);$('#clear-chat').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}};$('#open-chat-memory').onclick=()=>{csetPage='memory';rChatMemory()};
   $('#cs-role-note').onchange=()=>draw();
   $('#cs-role-note').oninput=e=>{cc.roleNote=e.target.value;save();const title=$('#ctitle');if(title)title.textContent=cc.roleNote.trim()||((S.personas.find(p=>p.id===cur)||{}).name||'聊天');const note=$('#chat-role-note');if(note)note.textContent=''};
   $('#cs-font-size').oninput=e=>{cc.fontSize=Number(e.target.value);$('#cs-font-value').textContent=cc.fontSize+'px';applyChatFont();save()};
@@ -13219,6 +13276,13 @@ function mioGroupSettingsRender(){const g=mioGroup();if(!g)return back();const r
 ];const row=(x,i)=>`<div class="is-c is-tap" role="button" tabindex="0" data-g-option="${i}"><span class="is-t"><b${x.red?' style="color:#ff3b30"':''}>${esc(x.label)}</b></span><span class="is-chev">${rpSvg('chr')}</span></div>`;
  const body=$('#gc-settings-body');body.innerHTML=`<div class="is-wrap"><div class="is-g"><div class="is-c is-prof"><span class="is-t"><b>${esc(g.name)}</b><small>${mioMembers(g).length+1} 位成员</small></span></div></div><div class="is-h">群聊管理</div><div class="is-g">${items.slice(0,3).map(row).join('')}</div><div class="is-h">角色互动</div><div class="is-g"><div class="is-c"><span class="is-t"><b>角色之间主动互动</b><small>角色互相接话，每轮最多追加一次回复</small></span><span class="is-sw"><input type="checkbox" id="gc-interaction" ${g.roleInteraction!==false?'checked':''}><i></i></span></div></div><div class="is-h">聊天外观</div><div class="is-g">${items.slice(3,8).map((x,i)=>row(x,i+3)).join('')}</div><div class="is-h">群聊管理</div><div class="is-g">${row(items[8],8)}</div></div>`;
  items.push({label:'角色禁言管理',run:()=>mioGroupMuteRoles(g)});body.querySelectorAll('.is-g')[1].insertAdjacentHTML('beforeend',row(items[9],9));
+ items.push({label:'清空聊天记录',red:true,run:async()=>{
+  if(mioGroupJobs.has(g.id))return toast('请等待群聊回复结束');
+  if(mioGroup()!==g||!confirm('清空「'+g.name+'」的全部聊天记录？保留群成员和设置，不影响单聊。此操作无法撤销。'))return;
+  const prev=g.msgs;g.msgs=[];
+  if(!await save()){g.msgs=prev;return}
+  if(mioGroup()===g){$('#gc-msgs').replaceChildren();refresh();toast('已清空群聊记录')}
+ }});body.querySelectorAll('.is-g')[1].insertAdjacentHTML('beforeend',row(items[10],10));
  const memoryControls=document.createElement('div');memoryControls.className='is-g';memoryControls.innerHTML='<div class="is-c"><span class="is-t"><b>群聊记忆带入单聊</b><small>允许本群近期消息作为角色单聊背景</small></span><span class="is-sw"><input type="checkbox" id="gc-memory-private" '+(g.memoryToPrivate?'checked':'')+'><i></i></span></div><div class="is-c"><span class="is-t"><b>禁言后允许角色私聊用户</b><small>需先开启群聊记忆，每次禁言最多主动私聊一次</small></span><span class="is-sw"><input type="checkbox" id="gc-muted-private" '+(g.mutedPrivate&&g.memoryToPrivate?'checked':'')+' '+(!g.memoryToPrivate?'disabled':'')+'><i></i></span></div>';body.querySelectorAll('.is-g')[2].after(memoryControls);memoryControls.querySelector('#gc-memory-private').onchange=e=>{g.memoryToPrivate=e.target.checked;if(!g.memoryToPrivate)g.mutedPrivate=false;save();refresh()};memoryControls.querySelector('#gc-muted-private').onchange=e=>{g.mutedPrivate=!!(g.memoryToPrivate&&e.target.checked);save();refresh()};
  body.querySelectorAll('[data-g-option]').forEach(el=>{el.onclick=()=>items[+el.dataset.gOption].run();el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}});$('#gc-interaction').onchange=e=>{g.roleInteraction=e.target.checked;save()};
 }
@@ -13288,7 +13352,15 @@ function mioGroupRender(){
  $('#gc-send').disabled=!!job;$('#gc-options').onclick=()=>mioGroupOptions(g);
  $('#gc-plus').onclick=()=>iosSheet({title:'群聊',items:[{label:'合照',run:()=>mioPhotoMenu(g)},{label:'发送图片 / 识图',run:()=>{if(mioGroupJobs.has(g.id))return toast('群聊正在回复，请稍等');const owner=S.activeUserProfile;mioPickVision(image=>{if(owner!==S.activeUserProfile||mioGroup()!==g||stack[stack.length-1]!=='mio-group')return toast('群聊已切换，请重新选择图片');mioGroupSend(false,image)})}},{label:'邀请角色 / 群名称',run:()=>mioGroupEdit(g)},{label:'@ 指定角色',run:()=>iosSheet({title:'选择角色',items:mioMembers(g).map(p=>({label:p.name,av:av(p),run:()=>{$('#gc-ta').value+='@'+p.name+' ';$('#gc-ta').focus()}}))})},{label:'群成员继续聊天',run:()=>mioGroupSend(true)},{label:'所有群聊',run:mioGroupList}]});
  box.scrollTop=box.scrollHeight;
+ window.mioTrackGroupEnd(box);
 }
+window.mioTrackGroupEnd=function(box){
+ if(!window.ResizeObserver||box.mioEndObserver)return;
+ let pinned=true,w=0,h=0;
+ box.addEventListener('scroll',()=>{if(box.clientHeight===h&&box.clientWidth===w&&h)pinned=box.scrollHeight-box.scrollTop-box.clientHeight<32},{passive:true});
+ const align=()=>{w=box.clientWidth;h=box.clientHeight;if(pinned&&box.clientHeight&&box.closest('#v-mio-group,.mio-room'))box.scrollTop=box.scrollHeight};
+ box.mioEndObserver=new ResizeObserver(align);box.mioEndObserver.observe(box);box.addEventListener('load',align,true);
+};
 function mioSplitGroupReply(text){const parts=String(text||'').trim().split(/\r?\n+/).flatMap(line=>line.trim().split(/(?<=[。！？])\s*(?=[^。！？\s」』”’）】])/u)).map(x=>x.trim()).filter(Boolean);return parts.length>6?[...parts.slice(0,5),parts.slice(5).join('\n')]:parts}
 function mioParseGroupReply(raw){const source=String(raw||'').trim();if(!source||source==='[SKIP]')return[];const d=mioChatNormalize(source),thought=typeof d?.thought==='string'?d.thought.trim().slice(0,1500):'',thoughtTr=typeof d?.thought_tr==='string'?d.thought_tr.trim().slice(0,1500):'';if(Array.isArray(d?.messages))return d.messages.slice(0,6).map(x=>({text:typeof x==='string'?x.trim():String(x?.text||'').trim(),thought:typeof x?.thought==='string'?x.thought.trim().slice(0,1500):thought,thoughtTr:typeof x?.thought_tr==='string'?x.thought_tr.trim().slice(0,1500):thoughtTr})).filter(x=>x.text&&x.text!=='[SKIP]');if(/^(?:```|\{|\[)/.test(source))return[];return mioSplitGroupReply(source).map(text=>({text,thought:'',thoughtTr:''}))}
 async function mioGroupSend(continueOnly=false,image=''){
@@ -14515,7 +14587,7 @@ addEventListener('unhandledrejection',e=>{const r=e.reason,nm=(r&&r.name)||'',ms
   // iOS standalone web apps sometimes leave visualViewport.height unchanged while the software keyboard is visible.
   const estimated=ios&&focused&&!!view&&!measured&&Date.now()-focusAt>=180;
   const active=measured||estimated;
-  const height=estimated?Math.max(150,Math.round(base*.51)):measured?Math.max(150,raw-(ios&&focused?Math.min(46,Math.round(raw*.09)):0)):raw;
+  const height=estimated?Math.max(150,Math.round(base*.51)):measured?Math.max(150,raw-(ios&&focused&&!view?.matches('#v-mio-group,.mio-room')?Math.min(46,Math.round(raw*.09)):0)):raw;
   const offset=estimated?0:top,log=view?.querySelector(logs),changed=height!==lastH||offset!==lastTop||view!==lastView;
   const near=log&&log.scrollHeight-log.clientHeight-log.scrollTop<100;
   if(lastView!==view&&manual.size)restore();
@@ -15965,4 +16037,42 @@ html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1e
 #v-worlds #wb-disable-selected{color:var(--err)}
 #v-worlds #wb-enable-selected{color:var(--ink)}
 #v-worlds .world-row[data-disabled=true] b{color:var(--sub)}
-</style></body></html>
+</style><style id="mio-mobile-room">
+.mio-clear{box-sizing:border-box;margin:auto;width:min(340px,90vw);max-height:88%;padding:22px;border:none;border-radius:20px;color:var(--ink);background:var(--bg);text-align:left;line-height:1.6;font-size:15px}
+.mio-clear::backdrop{background:#0006}
+.mio-clear p{margin:12px 0;overflow-wrap:anywhere}
+.mio-clear label,.mio-clear footer{display:flex;align-items:center;gap:10px}
+.mio-clear small{display:block;color:var(--sub)}
+.mio-clear input{width:19px;height:19px;appearance:auto}
+.mio-clear footer{margin-top:18px}
+.mio-clear button{flex:1;border:0;background:#8882;color:inherit;border-radius:12px;font-size:15px;min-height:44px}
+.mio-clear .danger{background:#c22c35;color:white}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on{
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;box-sizing:border-box!important;overflow:hidden!important;
+ padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important;min-height:0!important;height:100%;height:100dvh;max-width:none!important;width:100%!important;
+}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>.bar{
+ position:relative!important;inset:auto!important;box-sizing:border-box!important;flex:none!important;display:flex!important;align-items:center!important;justify-content:space-between!important;
+ height:calc(46px + var(--sat,0px))!important;min-height:0!important;padding:var(--sat,0px) 10px 0!important;margin:0!important;
+}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>.bar :is(#gc-title,#net-title){
+ position:absolute!important;top:calc(50% + var(--sat,0px) / 2)!important;left:50%!important;transform:translate(-50%,-50%)!important;
+ max-width:calc(100% - 126px)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0!important;padding:0!important;
+}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>:is(#gc-msgs,#net-msgs){
+ flex:1 1 0%!important;min-height:0!important;min-width:0!important;height:auto!important;max-height:none!important;position:relative!important;inset:auto!important;overflow-y:auto!important;overflow-x:hidden!important;padding-block:12px!important;box-sizing:border-box!important;overscroll-behavior:contain;overflow-anchor:none;
+}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>:is(#gc-inp,#net-inp){
+ position:relative!important;inset:auto!important;flex:none!important;margin:0!important;box-sizing:border-box!important;width:100%!important;padding-bottom:max(7px,env(safe-area-inset-bottom,0px))!important;
+}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on :is(#gc-inp,#net-inp) :is(.ib,textarea){min-width:0!important;flex:1 1 auto}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on :is(#gc-msgs,#net-msgs)>.r{flex-shrink:0!important;min-width:0;overflow-wrap:anywhere}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.miao-pop.on :is(#gc-msgs,#net-msgs)>.r:not(.mio-no-avatar)>.col{max-width:calc(100% - 60px)!important}
+</style>
+<style>
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>*{max-width:100%!important}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on :is(#gc-ta,#net-ta){font-size:max(16px,1rem)!important;max-height:24vh;max-height:24dvh}
+html body #v-mio-online-chat.mio-room.view.on>.bar #net-search{margin-left:auto!important}
+html body #v-mio-online-chat.mio-room.view.on>.bar #net-title{max-width:calc(100% - 176px)!important}
+</style>
+</body></html>
