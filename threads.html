@@ -5749,6 +5749,7 @@ body .screen.threads-ios>.content{min-width:0;overscroll-behavior-y:contain}
  #forum-screen.threads-ios button.th-btn.th-prompt{padding-block:7px!important}
  #forum-screen.threads-ios.twt-thread-composing #forum-feed-compose{gap:6px}
 }
+#forum-screen.threads-ios .th-media{flex-wrap:wrap;row-gap:6px}
 </style><body><div class="phone-screen">        <div id="forum-screen" class="screen">
             <header class="app-header">
                 <button class="back-btn" data-target="home-screen" aria-label="返回桌面">←</button>
@@ -5791,7 +5792,7 @@ body .screen.threads-ios>.content{min-width:0;overscroll-behavior-y:contain}
                 <form class="forum-feed-compose" id="forum-feed-compose">
                     <button type="button" id="forum-current-identity-chip" class="forum-identity-chip" title="切换发言身份" aria-label="切换发言身份"></button>
                     <div class="forum-feed-compose-body">
-                        <textarea id="forum-feed-draft" rows="2" placeholder="有什么新鲜事？" aria-label="帖子正文" required></textarea>
+                        <textarea id="forum-feed-draft" rows="2" placeholder="有什么新鲜事？" aria-label="帖子正文"></textarea>
                         <div class="forum-feed-compose-tools">
                             <button class="forum-feed-compose-prompt" type="button">发帖选项</button>
                             <button type="button" class="action-btn" id="forum-refresh-btn" title="生成角色与路人动态" aria-label="生成角色与路人动态">
@@ -8367,7 +8368,7 @@ function setupForumFeature() {
 
     if (postsContainer) {
         postsContainer.addEventListener('click', (e) => {
-            const card = e.target.closest('.forum-post-card[data-id]');
+            if(e.target.closest('video'))return;const card = e.target.closest('.forum-post-card[data-id]');
             if (card) {
                 if (forumPostDeleteMode) {
                     var id = card.dataset.id;
@@ -9451,7 +9452,7 @@ async function forumPublishPost(feedDraft) {
     forumRecordEvent('post_created', { postId: newPost.id, byUser: true }, forumCurrentAccountId());
     forumTrackStoryThread(newPost);
     forumEvaluateIdentityEvidence(forumCurrentAccountId());
-    await saveData();
+    if(!await saveData()){db.forumPosts=db.forumPosts.filter(x=>x!==newPost);throw Error('保存失败')}
     
     if (feedDraft) {
         if (feedDraft.value.trim() === content) {
@@ -10669,7 +10670,17 @@ function forumMountReadingViews() {
     const limited=item('限时帖',()=>select('ghost'));limited.insertAdjacentHTML('beforeend',icon(ghost));
     options.append(item('为你推荐',()=>select('all')),item('已关注',()=>select('following')),limited);
     const util=el('div','th-util');
-    util.append(item('返回桌面',()=>switchScreen('home-screen')),item('生成动态',()=>generate.click()),item('绑定角色',()=>click('forum-link-btn')),item('角色动态',()=>{select('all');feed.classList.add('th-friends');}),item('私密文件夹',()=>select('archive')),item('更多筛选',()=>feed.classList.toggle('th-filters')));
+    util.append(item('返回桌面',()=>switchScreen('home-screen')),item('生成动态',()=>generate.click()),item('角色发视频',()=>{
+ const account=forumCurrentAccountId(),roles=forumGetPostingCharacters();
+ host.videoStudio(roles,async({video,caption,person})=>{
+  if(account!==forumCurrentAccountId())throw Error('发帖账号已切换');
+  const timestamp=Date.now(),profile=forumGetPublicRoleProfile(person,timestamp);
+  const entry={id:forumNewId('post'),authorId:profile.id,npcId:profile.id,username:profile.name,timestamp,isShortPost:true,title:caption.slice(0,36),content:caption,summary:caption.slice(0,100),images:[video],likeCount:0,isLiked:false,comments:[],visibility:'public',type:'discussion'};
+  db.forumPosts.unshift(entry);
+  if(!await saveData()){db.forumPosts.shift();throw Error('视频保存失败，请检查可用空间')}
+  select('all');renderForumPosts(db.forumPosts,'all')
+ })
+}),item('绑定角色',()=>click('forum-link-btn')),item('角色动态',()=>{select('all');feed.classList.add('th-friends');}),item('私密文件夹',()=>select('archive')),item('更多筛选',()=>feed.classList.toggle('th-filters')));
     drawer.append(head,cut,options,util);
     const promptBar=button('新建串文',openCompose);
     promptBar.classList.add('th-prompt');composer.before(promptBar);
@@ -10813,6 +10824,14 @@ function forumMountReadingViews() {
     tools.append(footer);footer.append(publish);
     function insert(value){if(value){draft.setRangeText(value,draft.selectionStart,draft.selectionEnd,'end');draft.focus();paint();}}
     const gif=button('GIF',()=>{const field=tools.querySelector('input[type=file]');field.accept='image/gif';field.click();});gif.classList.add('th-gif');
+    media.append(button('视频',()=>{
+      if((draft.forumImages||[]).length>=3)return showToast('每条最多添加 3 个附件');
+      const id=draft.threadOptions?.id;
+      host.videoStudio(null,({video})=>{
+        if(id!==draft.threadOptions?.id)throw Error('草稿已切换');
+        draft.forumImages=[...(draft.forumImages||[]),video];draft.dispatchEvent(new Event('thread-media'));paint()
+      })
+    },'M4 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M16 10l6-4v12l-6-4'));
     media.append(button('图片或视频',()=>{const field=tools.querySelector('input[type=file]');field.accept='image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime';field.click();},'M6 2H18Q22 2 22 6V18Q22 22 18 22H6Q2 22 2 18V6Q2 2 6 2M2 15Q6 11 11 15Q15 8 22 11M7 7h.5'),
         button('表情',()=>{sheet('表情');for(const v of ['🥹','🫶','🤍','😆','💕','🎉','🐱','✨'])panel.append(button(v,()=>{panel.close();insert(v);}));},'M13 2H6Q2 2 2 6V18Q2 22 6 22H18Q22 22 22 18V11L13 2V11H22M7 14Q11 19 16 14M8 10h.1'),
         gif,button('音乐',()=>{sheet('分享音乐');
