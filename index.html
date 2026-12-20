@@ -2492,7 +2492,7 @@ setTimeout(()=>{const home=document.getElementById('v-home');if(home&&home.style
 
 
 
-<section class="view" id="v-threads" style="padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)"></section>
+<section class="view" id="v-threads"></section>
 <section class="view on" id="v-home" style="visibility:hidden">
 <div id="home-pager"><div id="home-track"><div class="hp-slide">  <div class="wrap">
     <div class="clock"><b id="hm">--:--</b><span id="dt"></span></div>
@@ -6053,13 +6053,23 @@ function openMiaoThreads(){
   leave(settings){if(view.classList.contains('on')){back();if(settings)go('settings')}}
  };
  const exit=document.createElement('button');exit.className='pill';exit.textContent='‹ 返回桌面';exit.onclick=back;
+ view.stopFit?.();
+ const vv=window.visualViewport;
+ function fit(){
+  const h=vv?.height||innerHeight;
+  view.style.setProperty('--thread-h',h+'px');
+  view.style.setProperty('--thread-top',(vv?.offsetTop||0)+'px');
+  view.classList.toggle('thread-keyboard',innerHeight-h>100);
+ }
+ view.stopFit=()=>{vv?.removeEventListener('resize',fit);vv?.removeEventListener('scroll',fit);window.removeEventListener('resize',fit);delete view.stopFit};
+ vv?.addEventListener('resize',fit);vv?.addEventListener('scroll',fit);window.addEventListener('resize',fit);fit();
  view.replaceChildren(exit,frame);
  frame.onload=()=>{if(frame.contentWindow?.threadsReady)exit.remove();else exit.textContent='‹ 加载失败，返回桌面'};
- frame.src='./threads.html?v=1';
+ frame.src='./threads.html?v=2';
 }
 const R={threads:openMiaoThreads,iff:()=>iffRender(),mcp:()=>mcpRender(),preset:()=>prRender(),offline:()=>ofRender(),msgs:()=>msgRender(),couple:()=>cpRender(),coread:()=>crRender(),crread:()=>crReadRender(),music:()=>msRender(),wallet:()=>wlRender(),life:()=>lifeRender(),home:rHome,app:rApp,prof:rProf,chat:draw,deco:rDeco,cset:rCset,css:rCss,personas:rPersonas,worlds:rWorlds,settings:rSettings,roleprompt:rSettings,diary:rDiary,stickers:rProfileStickers,postdetail:rPostDetail,rolephones:rolePhoneRender,desktopcustom:renderDesktopCustomizer};
 function go(v,push=true){if(!R[v])return;
- if(v!=='threads'&&$('#v-threads.on'))$('#v-threads').replaceChildren();if(v!=='chat'&&$('#v-chat.on'))mioStopChatVoice();if(v!=='worlds'&&$('#v-worlds.on'))wbResetSelection();if(v==='chat'&&!P(cur))return;if(v==='chat')S.cfg.lastChat=cur;if(v==='settings'&&stack[stack.length-1]!=='settings')settingsPage='main';if(v!=='chat')$('#ucss').textContent='';if(v!=='offline'){const oe=document.getElementById('ofcss');if(oe)oe.textContent=''}
+ if(v!=='threads'&&$('#v-threads.on')){$('#v-threads').stopFit?.();$('#v-threads').replaceChildren()}if(v!=='chat'&&$('#v-chat.on'))mioStopChatVoice();if(v!=='worlds'&&$('#v-worlds.on'))wbResetSelection();if(v==='chat'&&!P(cur))return;if(v==='chat')S.cfg.lastChat=cur;if(v==='settings'&&stack[stack.length-1]!=='settings')settingsPage='main';if(v!=='chat')$('#ucss').textContent='';if(v!=='offline'){const oe=document.getElementById('ofcss');if(oe)oe.textContent=''}
   if(v!=='mio-group'){const gs=$('#mio-group-theme'),gb=$('#mio-group-base');if(gs)gs.textContent='';if(gb)gb.disabled=true}
   if(v!=='mio-online-chat')window.mioOnlineLeave?.();
   $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));if(push)stack.push(v);R[v]();mioAdaptiveApply()}
@@ -15637,4 +15647,10 @@ html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1e
 :is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .m img{display:block;max-width:100%;border-radius:10px}
 :is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .m.stk img{width:100px}
 :is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .bw .mio-read-stamp{display:block;text-align:right;font-size:10px}
+</style><style>
+/* Only the outer view reserves space for hardware insets. */
+#v-threads.on{box-sizing:border-box;overflow:hidden;align-items:stretch;top:var(--thread-top,0px);bottom:auto;height:100%;height:var(--thread-h,100dvh);padding:var(--sat,env(safe-area-inset-top,0px)) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:#fff}
+#v-threads.on.thread-keyboard{padding-bottom:0}
+#v-threads.on.thread-dark{background:#101011;color-scheme:dark}
+#v-threads.on iframe{display:block;min-width:0;max-width:100%;height:0;background:inherit!important}
 </style></body></html>
