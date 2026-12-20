@@ -3390,7 +3390,7 @@ html[data-theme="dark"] #v-iff .iff-wbi input{accent-color:#af9c84}
 <div id="modal"><div><textarea></textarea><div class="bt"><button class="btn no">取消</button><button class="btn fill ok">保存</button></div></div></div>
 <div id="toast"></div>
 
-<script id="mio-online-loader" src="online.js?v=16" defer></script>
+<script id="mio-online-loader" src="online.js?v=17" defer></script>
 <script>
 (async function(){
 
@@ -12956,6 +12956,19 @@ async function mioGroupThought(p,m,transcript,valid,items,store=true){
  mioThoughtPending.add(m);
  try{const raw=await ask([{role:'system',content:'你是虚构角色「'+p.name+'」。'+(p.prompt||'')+'\n根据群聊公开对话以及角色性格，以角色第一人称写出该条消息当时未说出口的内心想法。只输出简短心声正文，不要代替其他人发言，不要猜测匿名成员身份或编造私聊信息。'},{role:'user',content:'群聊公开对话：\n'+transcript+'\n该角色的消息：'+m.content}],null,undefined,cfg);if(!valid())return;const thought=String(raw||'').trim();if(!thought)throw Error('没有返回心声');m.thought=thought;if(store)save();refresh()}catch(e){if(valid())refresh('心声补生成失败，关闭后点击头像重试。')}finally{mioThoughtPending.delete(m)}
 }
+window.miaoGroupBubble=function(b,m,name,key,stamp){
+ if(name){
+  const el=document.createElement('div'),palette=['#269f91','#e6665e','#8463ce','#3586b9','#b47532','#be538b'];
+  const hash=Array.from(String(m.anonymous?'匿名':key||name)).reduce((v,ch)=>(Math.imul(v,31)+ch.codePointAt(0))>>>0,0);
+  el.className='pop-name';el.textContent=name;el.style.setProperty('--member-color',palette[hash%6]);b.prepend(el);
+ }
+ const time=document.createElement('span'),d=new Date(m.t);
+ time.className='pop-time';
+ if(m.t&&Number.isFinite(d.getTime()))time.textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+ if(stamp){const mark=document.createElement('span');mark.className='pop-check';mark.setAttribute('aria-label',stamp);mark.title=stamp;
+ mark.innerHTML='<svg width="15" height="11" viewBox="0 0 20 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7l4 4L14 2"/>'+(stamp==='已读'?'<path d="M9 9l2 2 8-9"/>':'')+'</svg>';time.appendChild(mark)}
+ b.appendChild(time)
+};
 function mioGroupRender(){
  const g=mioGroup();if(!g)return back();
  mioGroupBaseStyles();
@@ -12963,9 +12976,11 @@ function mioGroupRender(){
  if(mioStampReads(g.msgs,m=>m.pid==='me'))save();
  const theme=(S.themes||[]).find(t=>t.id===g.css),wall=g.wall||S.chatWall||'';
  let st=$('#mio-group-theme');if(!st){st=document.createElement('style');st.id='mio-group-theme';document.head.appendChild(st)}
+ const pop=!(g.customCss||theme?.css||'').trim();
+ root.classList.toggle('miao-pop',pop);
  st.textContent=mioChatCss(g.customCss||theme?.css||'');mioAdaptiveApply();
  root.style.backgroundImage=wall?'url("'+String(wall).replace(/"/g,'%22')+'")':'';root.style.backgroundSize='cover';root.style.backgroundPosition='center';root.classList.toggle('has-wall',!!wall);
- box.style.setProperty('--chat-font-size',(Number(g.fontSize)||14)+'px');
+ box.style.setProperty('--chat-font-size',(Number(g.fontSize)||(pop?15:14))+'px');
  $('#gc-title').textContent=g.name+' ('+(mioMembers(g).length+1)+')'+(g.anonymous?' · 匿名':'');
  box.innerHTML='';
  const count=g.showN||150;
@@ -12974,16 +12989,16 @@ function mioGroupRender(){
  for(const m of g.msgs.slice(-count)){
   const me=m.pid==='me',p=m.anonymous?{name:me?'匿名（我）':'匿名成员'}:me?S.me:(P(m.pid)||{name:m.name||'已移除角色'}),first=!last||last.pid!==m.pid||!!last.anonymous!==!!m.anonymous||m.t-last.t>300000;
   if(!last||new Date(last.t).toDateString()!==new Date(m.t).toDateString()){const d=document.createElement('div');d.className='dd';d.textContent=new Date(m.t).toLocaleDateString('zh-CN');box.appendChild(d)}
-  if(m.t&&(!last?.t||Math.floor(last.t/60000)!==Math.floor(m.t/60000))){const d=document.createElement('div');d.className='wxt mio-chat-time';d.textContent=hm(m.t);box.appendChild(d)}
+  if(!pop&&m.t&&(!last?.t||Math.floor(last.t/60000)!==Math.floor(m.t/60000))){const d=document.createElement('div');d.className='wxt mio-chat-time';d.textContent=hm(m.t);box.appendChild(d)}
   const r=document.createElement('div');r.className='r '+(me?'me':'ai')+(first?' first':'');r.dataset.i=index++;
   const avatar=document.createElement('div');avatar.className='av';avatar.innerHTML=av(p);
   if(!me&&!m.anonymous&&P(m.pid)){avatar.title='查看角色心声';avatar.style.cursor='pointer';avatar.onclick=()=>{const owner=S.activeUserProfile,transcript=g.msgs.slice(0,g.msgs.indexOf(m)+1).slice(-30).map(x=>(x.anonymous?'匿名成员':x.pid==='me'?S.me.name:(P(x.pid)||{}).name||x.name||'角色')+'：'+x.content).join('\n');mioGroupThought(p,m,transcript,()=>S.activeUserProfile===owner&&mioGroup()===g&&stack.at(-1)==='mio-group',()=>g.msgs.filter(x=>x.pid===m.pid))};}
   if(g.avatarMode==='all')avatar.style.setProperty('visibility','visible','important');
   if(g.avatarMode==='none'){avatar.style.setProperty('display','none','important');r.classList.add('mio-no-avatar')}
-  const col=document.createElement('div');col.className='col';if(!me&&first){const n=document.createElement('div');n.className='nm';n.textContent=p.name;col.appendChild(n)}
+  const col=document.createElement('div');col.className='col';if(!pop&&!me&&first){const n=document.createElement('div');n.className='nm';n.textContent=p.name;col.appendChild(n)}
   const bw=document.createElement('div');bw.className='bw';const b=document.createElement('div');b.className='m';b.textContent=m.content;
   if(mioImageSafe(m.image)){b.classList.add('image-msg');b.textContent='';const img=document.createElement('img');img.src=m.image;img.alt='群聊图片';img.loading='lazy';img.className='mio-chat-image';b.appendChild(img);if(m.content){const caption=document.createElement('div');caption.textContent=m.content;b.appendChild(caption)}}
-  bw.appendChild(b);col.appendChild(bw);if(me&&g.readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);col.appendChild(receipt)}r.append(avatar,col);box.appendChild(r);last=m;
+  bw.appendChild(b);col.appendChild(bw);if(pop){const next=g.msgs[index];r.classList.toggle("pop-last",!next||next.pid!==m.pid||!!next.anonymous!==!!m.anonymous||next.t-m.t>300000||new Date(next.t).toDateString()!==new Date(m.t).toDateString());window.miaoGroupBubble(b,m,me?"":p.name,m.pid,me&&g.readReceipts!==false?mioReceipt(m):"")}else if(me&&g.readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);col.appendChild(receipt)}r.append(avatar,col);box.appendChild(r);last=m;
  }
  if(!g.msgs.length){const e=document.createElement('div');e.className='dd';e.textContent='群聊已创建，发条消息开始聊天';box.appendChild(e)}
  if(job?.pid){const p=job.anonymous?{name:'匿名成员'}:(P(job.pid)||{name:job.name}),r=document.createElement('div');r.className='r ai first mio-group-typing';r.innerHTML='<div class="av">'+av(p)+'</div><div class="col"><div class="nm">'+esc(p.name)+'</div><div class="mio-typing-dots" aria-label="正在输入"><i></i><i></i><i></i></div></div>';box.appendChild(r)}
@@ -15589,4 +15604,37 @@ html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1e
 #rp-body .rp-small-profile{display:flex;align-items:center;gap:14px;padding:20px 16px}#rp-body .rp-small-profile .wx-av{width:50px;height:50px}#rp-body .rp-small-profile small{display:block;color:var(--sub);margin-top:4px}
 #rp-body .rp-small-tabs{display:flex;gap:6px;padding:8px 16px;border-bottom:1px solid var(--line)}#rp-body .rp-small-tabs button{flex:1;border:0;background:var(--p);color:inherit;padding:10px;border-radius:9px;font:inherit}#rp-body .rp-small-tabs button.on{background:#07c160;color:white}
 #rp-body .rp-small-post{display:flex;gap:12px;padding:16px;border-bottom:1px solid var(--line)}#rp-body .rp-small-postbody{flex:1;min-width:0;overflow-wrap:anywhere}#rp-body .rp-small-postbody p{white-space:pre-wrap;margin:6px 0;line-height:1.65}#rp-body .rp-small-postbody small{color:var(--sub);display:block;margin:6px 0}#rp-body .rp-small-comments{background:var(--p);padding:7px 9px;margin-top:2px;font-size:13px;line-height:1.5}#rp-body .rp-small-translation{white-space:pre-wrap}#rp-body .rp-small-action{margin-top:14px;border:0;border-radius:10px;background:#07c160;color:white;padding:10px 16px}
-</style><style id="rp-actual-message-style">#rp-body .rp-real-image{display:block;max-width:min(220px,58vw);max-height:320px;object-fit:contain;border-radius:8px}#rp-body .wx-m{white-space:pre-wrap;overflow-wrap:anywhere}</style></body></html>
+</style><style id="rp-actual-message-style">#rp-body .rp-real-image{display:block;max-width:min(220px,58vw);max-height:320px;object-fit:contain;border-radius:8px}#rp-body .wx-m{white-space:pre-wrap;overflow-wrap:anywhere}</style><style id="miao-group-pop">/* TwT 群聊默认样式 */
+.view.miao-pop.on{--pop-in:#fff;--pop-out:#f5e0fb;--pop-text:#18151c;--pop-own:#18151c;--pop-time:#88858c;--pop-sent:#86638e}
+[data-theme=dark] .view.miao-pop.on{--pop-in:#2b2931;--pop-out:#fff;--pop-text:#faf9fc;--pop-own:#111;--pop-time:#c2bdca;--pop-sent:#656565}
+.view.miao-pop.on:not(.has-wall){background-color:#f6f5f8}
+[data-theme=dark] .view.miao-pop.on:not(.has-wall){background-color:#121214}
+.view.miao-pop.on>.bar{background:var(--bg);color:var(--ink);min-height:46px;border-bottom:1px solid #80808022}
+.view.miao-pop.on>.bar h2{font-size:16px;font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.view.miao-pop.on #gc-options{font-size:0;color:inherit;background:none;border:0;width:40px}
+.view.miao-pop.on #gc-options:after{content:'☰';font-size:21px}
+.view.miao-pop.on :is(#gc-inp,#net-inp){background:var(--bg);align-items:center;gap:9px}
+.view.miao-pop.on :is(#gc-inp,#net-inp) .ib{border:1px solid #aaa7;border-radius:22px;background:transparent;min-height:38px;align-items:center}
+.view.miao-pop.on :is(#gc-send,#net-send){background:var(--ink);color:var(--bg);border-radius:50%}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs){gap:6px!important;padding-inline:12px;overflow-x:hidden}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r{display:flex!important;align-items:flex-end!important;gap:8px!important;margin:0!important;padding:0!important;max-width:100%}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r>.av{align-self:flex-end!important;flex:0 0 36px!important;width:36px!important;height:36px!important;border-radius:50%!important;overflow:hidden;margin:0!important}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r>.av>*{width:100%!important;height:100%!important;object-fit:cover;border-radius:50%!important}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r>.col{min-width:0;max-width:calc(100% - 62px)!important;width:fit-content;flex:none}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r.mio-no-avatar>.col{max-width:92%!important}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r>.col>.bw{max-width:100%;min-width:0;display:block;margin:0!important}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r .bw>.m{--bubble:var(--pop-in);display:flow-root!important;position:relative;box-sizing:border-box;min-height:0;max-width:100%!important;overflow:visible!important;overflow-wrap:anywhere;white-space:pre-wrap;padding:5px 11px 6px!important;margin:0!important;background:var(--bubble)!important;color:var(--pop-text)!important;border:0!important;border-radius:16px!important;box-shadow:0 0 0 .6px #46324920,0 1px 2px #4632490b!important;line-height:1.35!important;font-size:var(--chat-font-size,15px);font-weight:400;text-align:left}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r.me .bw>.m{--bubble:var(--pop-out);color:var(--pop-own)!important}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r .bw>.m:before,:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r .bw>.m:after{content:none!important}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r.pop-last .bw>.m:before{content:''!important;position:absolute;bottom:0;left:-6px;width:16px;height:14px;background:var(--bubble);pointer-events:none;clip-path:path('M 7 0 Q 8 9 0 14 Q 10 14 16 9 L 16 0 Z')}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs)>.r.me.pop-last .bw>.m:before{left:auto;right:-6px;transform:scaleX(-1)}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .pop-name{display:block;max-width:100%;margin-bottom:2px;font-weight:650;font-size:12px;line-height:1.25;color:var(--member-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-theme=dark] :is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .pop-name{color:color-mix(in srgb,var(--member-color) 58%,white)}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .pop-time{float:right;margin:6px 0 0 10px;font-size:10px;line-height:1.4;color:var(--pop-time);font-weight:400;white-space:nowrap}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .me .pop-time{color:var(--pop-sent)}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .pop-check{display:inline-flex;vertical-align:middle;margin-left:4px}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .pop-check svg{width:15px;height:11px}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .m img{display:block;max-width:100%;border-radius:10px}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .m.stk img{width:100px}
+:is(#v-mio-group,#v-mio-online-chat).miao-pop.on :is(#gc-msgs,#net-msgs) .bw .mio-read-stamp{display:block;text-align:right;font-size:10px}
+</style></body></html>
