@@ -1,9 +1,9 @@
 /* Miao: cache only the public application shell, never user data or APIs. */
-const SHELL_CACHE='miao-public-shell-v37';
+const SHELL_CACHE='miao-public-shell-v38';
 const ROOT=new URL('./',self.registration.scope);
 const INDEX_URL=new URL('index.html',ROOT);
 const ONLINE_URL=new URL('online.js?v=18',ROOT);
-const THREADS_URL=new URL('threads.html?v=3',ROOT);
+const THREADS_URL=new URL('threads.html?v=4',ROOT);
 function isShell(url){return url.origin===ROOT.origin&&(url.pathname===ROOT.pathname||url.pathname===INDEX_URL.pathname)}
 async function cacheResponse(cache,key,res,kind){if(!res.ok||res.type==='opaque')return;const type=res.headers.get('content-type')||'';if(kind==='html'&&!type.includes('text/html'))return;if(kind==='js'&&!/javascript|ecmascript/i.test(type))return;await cache.put(key,res.clone())}
 self.addEventListener('install',event=>{self.skipWaiting();event.waitUntil((async()=>{const cache=await caches.open(SHELL_CACHE);await Promise.allSettled([[ROOT.href,'html'],[ONLINE_URL.href,'js'],[THREADS_URL.href,'html']].map(async([url,kind])=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4000);try{const res=await fetch(url,{cache:'no-cache',signal:controller.signal});await cacheResponse(cache,url,res,kind)}finally{clearTimeout(timer)}}))})().catch(()=>{}))});

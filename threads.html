@@ -5532,11 +5532,19 @@ body :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios>
 :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios .forum-reading-tab svg{stroke-width:2.5;width:25px;height:25px}
 :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios .forum-reading-tab>span:nth-child(2){display:none!important}
 :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios .forum-reading-tab .forum-dm-badge,#forum-screen.threads-ios.th-dot [data-forum-page=activity]:after{display:block!important;content:"";position:absolute!important;top:14px!important;right:calc(50% - 14px)!important;background:#f03146!important;border:1px solid var(--paper);padding:0!important;min-width:0!important;width:7px;height:7px;font-size:0!important;border-radius:50%}
-#forum-screen.threads-ios>.th-drawer{position:absolute;inset:0 20% 0 0;overflow:auto;padding:calc(0px + 8px) 16px 22px;box-sizing:border-box;background:var(--wash);transform:translateX(-101%);visibility:hidden;z-index:11}
-#forum-screen.threads-ios.th-open>.th-drawer{transform:none;visibility:visible}
-#forum-screen.threads-ios.th-open>:is(.th-bar,main,.forum-feed-nav,.forum-filter-tabs){translate:80vw 0}
-#forum-screen.threads-ios.th-open>.forum-feed-nav{translate:80vw 0}
-#forum-screen.threads-ios>.th-veil{position:absolute;inset:0 0 0 80%;background:color-mix(in srgb,var(--paper) 62%,transparent);z-index:12;box-shadow:-7px 0 20px #0001;border-radius:36px 0 0 36px}
+#forum-screen.threads-ios{--drawer-size:80vw}
+#forum-screen.threads-ios>.th-drawer{position:absolute;inset:0 auto 0 0;width:var(--drawer-size);overflow:auto;overscroll-behavior:contain;padding:0 16px 22px;box-sizing:border-box;background:var(--paper);visibility:hidden;z-index:11}
+#forum-screen.threads-ios.th-open>.th-drawer{visibility:visible}
+#forum-screen.threads-ios.th-open>:is(.th-bar,main,.forum-feed-nav,.forum-filter-tabs){translate:var(--drawer-size) 0;pointer-events:none}
+#forum-screen.threads-ios>.th-veil.th-btn{position:absolute;inset:0 0 0 var(--drawer-size);width:auto;height:auto;appearance:none;background:rgba(100,100,105,.23);z-index:12;border-radius:clamp(28px,13vw,66px) 0 0 clamp(28px,13vw,66px);touch-action:pan-y}
+#forum-screen.threads-ios>.th-veil[hidden]{display:none!important}
+#forum-screen.threads-ios .th-row{height:44px}
+#forum-screen.threads-ios .th-row button{opacity:.7}
+#forum-screen.threads-ios .th-cut button{background:transparent}
+#forum-screen.threads-ios .th-drawer .th-options{overflow:hidden;background:var(--wash);background:color-mix(in srgb,var(--paper) 55%,var(--wash))}
+#forum-screen.threads-ios .th-util[hidden]{display:none!important}
+#forum-dm-list-screen.threads-ios #forum-dm-list-container{box-sizing:border-box;list-style:none;padding-inline:0!important;margin-inline:0;width:100%;min-width:0}
+#forum-dm-list-screen.threads-ios #forum-dm-list-container>.forum-inbox-empty{display:block!important;width:100%;box-sizing:border-box;overflow-wrap:anywhere;text-align:center;margin-inline:auto;padding-inline:0}
 #forum-screen.threads-ios .th-row,#forum-screen.threads-ios .th-cut,#forum-screen.threads-ios .th-util{display:flex;align-items:center;gap:10px}
 #forum-screen.threads-ios .th-row b{font-size:23px;margin-right:auto}
 #forum-screen.threads-ios .th-row button{color:var(--low);min-height:44px;min-width:36px}
@@ -5545,8 +5553,8 @@ body :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios>
 #forum-screen.threads-ios .th-cut button{flex:1;height:50px}
 #forum-screen.threads-ios .th-options button{height:66px;width:100%;padding:0 20px;font-weight:600;justify-content:space-between}
 #forum-screen.threads-ios .th-options button+button{border-top:.5px solid var(--rule)}
-#forum-screen.threads-ios .th-util{margin-top:36px;color:var(--low);flex-wrap:wrap;justify-content:center;font-size:13px}
-#forum-screen.threads-ios .th-util button{padding:8px}
+#forum-screen.threads-ios .th-util{margin-top:14px;color:var(--ink);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;font-size:14px;border:1px solid var(--rule);border-radius:20px;padding:6px}
+#forum-screen.threads-ios .th-util button{padding:6px;min-height:44px}
 :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios .th-heading,#forum-dm-list-screen.threads-ios .title{display:flex;align-items:center;font-size:30px!important;font-weight:750;color:var(--ink)!important;min-height:58px;gap:4px}
 #forum-screen.threads-ios :is(.th-find,.forum-activity-view){padding:0px 16px 0}
 :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios :is(.th-field,.forum-inbox-search){display:flex;align-items:center;gap:8px;border-radius:16px;height:44px;background:var(--wash)!important;color:var(--low);padding:0 13px;border:0}
@@ -5574,7 +5582,7 @@ body :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios>
 #forum-dm-list-screen.threads-ios .forum-inbox-empty strong{display:block;color:var(--ink);font-size:19px}
 #forum-dm-list-screen.threads-ios .forum-inbox-empty strong:before{content:'✉';display:grid;place-items:center;margin:0 auto 26px;width:56px;height:56px;border-radius:50%;background:var(--wash);font-size:26px;color:var(--low)}
 #forum-dm-list-screen.threads-ios .forum-inbox-empty p{max-width:300px;margin:5px auto 24px}
-#forum-dm-list-screen.threads-ios .forum-inbox-start{width:100%}
+#forum-dm-list-screen.threads-ios #forum-dm-list-container .forum-inbox-start{display:block;width:100%!important;box-sizing:border-box;margin-inline:auto}
 #forum-dm-list-screen.threads-ios :is(.forum-dm-item,.forum-recipient-dialog){background:var(--paper)!important;color:var(--ink)!important;border-color:var(--rule)}
 #forum-dm-list-screen.threads-ios .forum-dm-item :is(strong,.dm-user-name,.dm-user-name-text){color:var(--ink)!important}
 #forum-profile-screen.threads-ios .forum-profile-identity{grid-template-columns:minmax(0,1fr) 64px;margin:8px 0 22px}
@@ -5745,7 +5753,7 @@ body .screen.threads-ios>.content{min-width:0;overscroll-behavior-y:contain}
 @media(max-width:375px),(max-height:500px){
  #forum-screen.threads-ios .th-footer{gap:6px;flex-wrap:wrap;font-size:13px}
  #forum-screen.threads-ios.twt-thread-composing .th-footer .forum-feed-publish{padding:8px 12px}
- #forum-screen.threads-ios .th-drawer{right:10%}
+
  #forum-screen.threads-ios button.th-btn.th-prompt{padding-block:7px!important}
  #forum-screen.threads-ios.twt-thread-composing #forum-feed-compose{gap:6px}
 }
@@ -10650,8 +10658,18 @@ function forumMountReadingViews() {
     logo.innerHTML=forumSpiral()+'<i>threads</i>';
     search.className='th-btn';search.setAttribute('aria-controls','th-find');search.innerHTML=icon(magnify);search.setAttribute('aria-label','搜索');
     const drawer=el('aside','th-drawer'),veil=button('关闭侧栏',()=>toggle(false));
-    veil.classList.add('th-veil');
-    function toggle(on){feed.classList.toggle('th-open',on);drawer.inert=!on;veil.hidden=!on;}
+    veil.textContent='';veil.classList.add('th-veil');
+    let startX;
+    drawer.addEventListener('touchstart',e=>{startX=e.touches.length===1?e.touches[0]:null},{passive:true});
+    drawer.addEventListener('touchend',e=>{
+        const end=e.changedTouches[0];
+        if(startX&&startX.clientX-end.clientX>52&&Math.abs(startX.clientY-end.clientY)<36)toggle(false);
+        startX=null;
+    },{passive:true});
+    feed.addEventListener('keydown',e=>{if(e.key==='Escape'&&!veil.hidden)toggle(false)});
+    function toggle(on){feed.classList.toggle('th-open',on);drawer.inert=!on;veil.hidden=!on;
+        if(on){showTools(false);drawer.scrollTop=0}
+        bar.firstElementChild.setAttribute('aria-expanded',String(on));}
     bar.append(button('动态菜单',()=>toggle(true),'M4 7h16M4 17h16'),logo,search);
     feed.prepend(drawer,bar);feed.append(veil);toggle(false);
     const cut=el('div','th-cut'), options=el('div','th-options');
@@ -10665,7 +10683,7 @@ function forumMountReadingViews() {
     }
     nodes.home.addEventListener('click',()=>{feed.dataset.thMode='';feed.classList.remove('th-friends');},true);
     const head=el('div','th-row');
-    head.append(el('b','','动态'),item('新建串文',openCompose,'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12h10M12 7v10'),item('更多功能',()=>click('forum-more-btn'),pencil));
+    head.append(el('b','','动态'),item('新建串文',openCompose,'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12h10M12 7v10'),button('更多功能',()=>showTools(util.hidden),'M3 21l2-6L17 3q1-1 2 0l2 2q1 1 0 2L9 19Z M5 15l4 4 M15 5l4 4'));
     cut.append(item('喜欢',()=>select('liked'),heart),item('收藏',()=>select('favorited'),'M5 21V5Q5 3 7 3H17Q19 3 19 5V21L12 16Z'));
     const limited=item('限时帖',()=>select('ghost'));limited.insertAdjacentHTML('beforeend',icon(ghost));
     options.append(item('为你推荐',()=>select('all')),item('已关注',()=>select('following')),limited);
@@ -10681,6 +10699,13 @@ function forumMountReadingViews() {
   select('all');renderForumPosts(db.forumPosts,'all')
  })
 }),item('绑定角色',()=>click('forum-link-btn')),item('角色动态',()=>{select('all');feed.classList.add('th-friends');}),item('私密文件夹',()=>select('archive')),item('更多筛选',()=>feed.classList.toggle('th-filters')));
+    util.append(item('更多设置',()=>click('forum-more-btn')));
+    function showTools(on){
+        util.hidden=!on;
+        head.lastElementChild.setAttribute('aria-expanded',String(on));
+        if(on)util.scrollIntoView({block:'nearest'});
+    }
+    showTools(false);
     drawer.append(head,cut,options,util);
     const promptBar=button('新建串文',openCompose);
     promptBar.classList.add('th-prompt');composer.before(promptBar);

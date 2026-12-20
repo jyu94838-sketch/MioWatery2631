@@ -6144,7 +6144,7 @@ function openMiaoThreads(){
  vv?.addEventListener('resize',fit);vv?.addEventListener('scroll',fit);window.addEventListener('resize',fit);fit();
  view.replaceChildren(exit,frame);
  frame.onload=()=>{if(frame.contentWindow?.threadsReady)exit.remove();else exit.textContent='‹ 加载失败，返回桌面'};
- frame.src='./threads.html?v=3';
+ frame.src='./threads.html?v=4';
 }
 const R={threads:openMiaoThreads,iff:()=>iffRender(),mcp:()=>mcpRender(),preset:()=>prRender(),offline:()=>ofRender(),msgs:()=>msgRender(),couple:()=>cpRender(),coread:()=>crRender(),crread:()=>crReadRender(),music:()=>msRender(),wallet:()=>wlRender(),life:()=>lifeRender(),home:rHome,app:rApp,prof:rProf,chat:draw,deco:rDeco,cset:rCset,css:rCss,personas:rPersonas,worlds:rWorlds,settings:rSettings,roleprompt:rSettings,diary:rDiary,stickers:rProfileStickers,postdetail:rPostDetail,rolephones:rolePhoneRender,desktopcustom:renderDesktopCustomizer};
 function go(v,push=true){if(!R[v])return;
