@@ -3194,8 +3194,8 @@ html[data-theme="dark"] #v-iff .iff-wbi input{accent-color:#af9c84}
   </header>
   <div class="wb-searchline" id="wb-searchline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="wb-search" type="search" placeholder="搜索已加入的世界书"><button id="wb-search-close" type="button" aria-label="关闭搜索">×</button></div>
   <div class="wb-body"><div class="wb-intro"><div class="wb-kicker">YOUR LIBRARY</div><h2>世界书</h2><p>收纳世界背景、人物关系与故事规则。</p></div><div id="wlist"></div></div>
-  <div class="wb-selection" id="wb-selection" hidden><span id="wb-selected-count">已选 0 条</span><button type="button" id="wb-select-all">全选当前</button><button type="button" id="wb-move-selected">移动到</button><button type="button" id="wb-select-cancel">取消</button></div><div class="wb-bottom"><div class="wb-scope-switch" role="tablist" aria-label="世界书范围"><button type="button" class="on" data-wb-scope="global">全局世界书</button><button type="button" data-wb-scope="contact">局部世界书</button></div><button class="wb-search-btn" id="wb-search-btn" type="button" aria-label="搜索世界书"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button></div>
-  <div class="wb-action-menu" id="wb-action-menu"><button type="button" id="wb-batch-select">多选移动</button><button type="button" id="import-worlds">导入世界书</button><button type="button" id="wb-export">导出世界书</button><button type="button" id="wb-reset-builtin">恢复内置世界书</button><button type="button" id="wb-newcat">新建分类</button><button type="button" id="addw">新增世界书</button></div>
+  <div class="wb-selection" id="wb-selection" hidden><span id="wb-selected-count">已选 0 条</span><button type="button" id="wb-select-all">全选当前</button><button type="button" id="wb-scope-selected">设置范围</button><button type="button" id="wb-move-selected">移动到</button><button type="button" id="wb-select-cancel">取消</button></div><div class="wb-bottom"><div class="wb-scope-switch" role="tablist" aria-label="世界书范围"><button type="button" class="on" data-wb-scope="global">全局世界书</button><button type="button" data-wb-scope="contact">局部世界书</button></div><button class="wb-search-btn" id="wb-search-btn" type="button" aria-label="搜索世界书"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button></div>
+  <div class="wb-action-menu" id="wb-action-menu"><button type="button" id="wb-batch-select">多选管理</button><button type="button" id="import-worlds">导入世界书</button><button type="button" id="wb-export">导出世界书</button><button type="button" id="wb-reset-builtin">恢复内置世界书</button><button type="button" id="wb-newcat">新建分类</button><button type="button" id="addw">新增世界书</button></div>
 </section>
 
 <section class="view" id="v-settings">
@@ -8471,7 +8471,7 @@ function wbSelectPaint(){
  bar.hidden=!wbSelecting;
  const rows=$$('#wlist .world-row');
  rows.forEach(row=>{const picked=wbSelected.has(row.dataset.id);row.classList.toggle('wb-selecting',wbSelecting);row.classList.toggle('wb-selected',wbSelecting&&picked);if(wbSelecting)row.setAttribute('aria-pressed',String(picked));else row.removeAttribute('aria-pressed');const state=row.querySelector('.wb-pick');if(state){state.hidden=!wbSelecting;state.textContent=picked?'✓':''}});
- $('#wb-selected-count').textContent='已选 '+wbSelected.size+' 条';$('#wb-move-selected').disabled=!wbSelected.size;
+ $('#wb-selected-count').textContent='已选 '+wbSelected.size+' 条';$('#wb-scope-selected').disabled=$('#wb-move-selected').disabled=!wbSelected.size;
  const all=rows.length>0&&rows.every(row=>wbSelected.has(row.dataset.id));$('#wb-select-all').textContent=all?'取消全选':'全选当前';$('#wb-select-all').disabled=!rows.length;
 }
 function wbSelectToggle(id){const w=S.worlds.find(w=>w.id===id);if(!w||wbScopeOf(w)!==worldbookScope)return;wbSelecting=true;if(wbSelected.has(id))wbSelected.delete(id);else wbSelected.add(id);wbSelectPaint()}
@@ -8479,6 +8479,63 @@ function wbMoveBooks(ids,scope,dest){
  const cat=dest?wbCatList(scope).find(c=>c.id===dest):null;if(dest&&!cat)return toast('目标分类不存在，请重新选择');
  const books=(S.worlds||[]).filter(w=>ids.has(w.id)&&wbScopeOf(w)===scope);if(!books.length)return toast('没有可移动的世界书');
  for(const w of books)w.cat=dest||'';save();wbResetSelection();rWorlds();toast('已移动 '+books.length+' 条至「'+(cat?.name||'未分类')+'」')
+}
+function wbBatchScope(){
+ if(!wbSelecting||!wbSelected.size)return;
+ const source=worldbookScope,books=S.worlds.filter(w=>wbSelected.has(w.id)&&wbScopeOf(w)===source);
+ if(!books.length)return;
+ const d=document.createElement('dialog');
+ d.id='wb-scope-dialog';d.setAttribute('aria-labelledby','wb-scope-title');
+ d.innerHTML=`<h3 id="wb-scope-title">设置范围 · ${books.length} 条</h3>
+ <div class="wb-options"><button data-choice="global">全局世界书</button><button data-choice="contact">局部世界书</button></div>
+ <p></p><div class="wb-people"><input type="search" placeholder="搜索角色" aria-label="搜索角色"><div class="wb-people-list"></div><small></small></div>
+ <footer><button data-close>取消</button><button data-apply>应用</button></footer>`;
+ const q=s=>d.querySelector(s),list=q('.wb-people-list'),apply=q('[data-apply]');
+ const people=S.personas.slice(),common=new Set(people.filter(p=>source==='contact'&&books.every(w=>w.contacts?.includes(p.id))).map(p=>p.id));
+ let target=source==='global'?'contact':'global',busy=false;
+ function paint(){
+  const local=target==='contact';
+  d.querySelectorAll('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.choice===target)));
+  q('.wb-people').hidden=!local;
+  q('p').textContent=local?'仅对勾选的角色生效，统一替换所选条目的角色名单。':'对所有角色生效，清除所选条目的局部绑定。';
+  q('small').textContent=people.length?'已选 '+common.size+' 位角色':'请先添加角色';
+  apply.disabled=busy||(local&&!common.size);
+ }
+ for(const p of people){
+  const row=document.createElement('label'),box=document.createElement('input');
+  box.type='checkbox';box.checked=common.has(p.id);
+  box.onchange=()=>{if(box.checked)common.add(p.id);else common.delete(p.id);paint()};
+  row.append(box,document.createTextNode(p.name||'未命名角色'));list.append(row)
+ }
+ q('input[type=search]').oninput=e=>{const term=e.target.value.trim().toLowerCase();for(const row of list.children)row.hidden=!row.textContent.toLowerCase().includes(term)};
+ d.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{if(!busy){target=b.dataset.choice;paint()}});
+ q('[data-close]').onclick=()=>{if(!busy)d.close()};
+ d.oncancel=e=>{if(busy)e.preventDefault()};d.onclose=()=>d.remove();
+ apply.onclick=async()=>{
+  if(busy||target==='contact'&&!common.size)return;
+  if(!wbSelecting||source!==worldbookScope||books.some(w=>!S.worlds.includes(w)||wbScopeOf(w)!==source)){d.close();return toast('条目已变化，请重新选择')}
+  busy=true;paint();
+  const previous=books.map(w=>({...w})),created=[];
+  for(const w of books){
+   if(source!==target&&w.cat){
+    const folder=wbCatList(source).find(c=>c.id===w.cat);
+    let dest=folder&&wbCatList(target).find(c=>c.name===folder.name);
+    if(folder&&!dest){dest={id:uid(),name:folder.name,scope:target};S.wbCats.push(dest);created.push(dest)}
+    w.cat=dest?.id||''
+   }
+   w.scope=target;w.contacts=target==='contact'?[...common]:[];
+   if(w.bi)w.edited=1
+  }
+  if(!await save()){
+   books.forEach((w,i)=>{for(const k of ['cat','scope','contacts','edited'])if(k in previous[i])w[k]=previous[i][k];else delete w[k]});
+   S.wbCats=(S.wbCats||[]).filter(c=>!created.includes(c));busy=false;paint();q('p').textContent='保存失败，请重试';return
+  }
+  d.close();wbResetSelection();worldbookScope=target;
+  wbCat=books.every(w=>w.cat===books[0].cat)?books[0].cat||'':'';
+  $('#wb-search').value='';$('#wb-searchline').classList.remove('on');rWorlds();
+  toast('已将 '+books.length+' 条设为'+(target==='global'?'全局世界书':'局部世界书'))
+ };
+ document.body.append(d);paint();d.showModal()
 }
 function wbMoveSelected(){
  if(!wbSelecting||!wbSelected.size)return;const ids=new Set(wbSelected),scope=worldbookScope,cats=wbCatList(scope);
@@ -8525,7 +8582,7 @@ function initWorldbookLibrary(){
  const root=$('#v-worlds');if(!root||root.dataset.wbReady)return;root.dataset.wbReady='1';
  $('#wb-more').onclick=()=>$('#wb-action-menu').classList.toggle('on');
  $('#wb-batch-select').onclick=()=>{$('#wb-action-menu').classList.remove('on');wbSelecting=true;wbSelectPaint()};
- $('#wb-select-cancel').onclick=wbResetSelection;$('#wb-move-selected').onclick=wbMoveSelected;
+ $('#wb-select-cancel').onclick=wbResetSelection;$('#wb-move-selected').onclick=wbMoveSelected;$('#wb-scope-selected').onclick=wbBatchScope;
  $('#wb-select-all').onclick=()=>{const rows=$$('#wlist .world-row'),all=rows.length&&rows.every(r=>wbSelected.has(r.dataset.id));for(const r of rows){if(all)wbSelected.delete(r.dataset.id);else wbSelected.add(r.dataset.id)}wbSelectPaint()};
  $('#wb-search-btn').onclick=()=>{const line=$('#wb-searchline');line.classList.add('on');$('#wb-search').focus();$('#wb-action-menu').classList.remove('on')};
  $('#wb-search-close').onclick=()=>{$('#wb-searchline').classList.remove('on');$('#wb-search').value='';rWorlds()};
@@ -15864,4 +15921,21 @@ html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1e
 .mv-studio video{max-height:30vh}
 .feed-compose-tools{flex-wrap:wrap}.feed-compose-panel{max-height:85dvh;overflow:auto}
 #settings-videoapi select{width:100%;font-size:16px;background:var(--fld);color:inherit;padding:10px;border-radius:12px;border:1px solid var(--line)}
+</style><style>#v-worlds .wb-selection{flex-wrap:wrap;padding:8px 10px;gap:4px}
+#v-worlds .wb-selection button{padding:10px 8px}
+#v-worlds #wb-scope-selected{background:var(--ink);color:var(--bg)}
+#wb-scope-dialog{margin:auto;width:min(92vw,420px);max-height:85vh;max-height:85dvh;overflow:auto;padding:20px;border:0;border-radius:22px;background:var(--bg);color:var(--ink);box-sizing:border-box}
+#wb-scope-dialog::backdrop{background:#0006}
+#wb-scope-dialog h3{font-size:18px;margin:0 0 16px}
+#wb-scope-dialog :is(.wb-options,footer){display:flex;gap:8px}
+#wb-scope-dialog button{flex:1;min-height:44px;font-size:14px;background:var(--p);color:var(--ink);border-radius:14px}
+#wb-scope-dialog :is([aria-pressed=true],[data-apply]){background:var(--ink);color:var(--bg)}
+#wb-scope-dialog button:disabled{opacity:.35}
+#wb-scope-dialog p,#wb-scope-dialog small{display:block;margin:12px 0;font-size:13px;color:var(--sub);line-height:1.6}
+#wb-scope-dialog input[type=search]{width:100%;border:none;border-radius:10px;background:var(--p);padding:10px;color:inherit;font-size:16px}
+#wb-scope-dialog .wb-people-list{max-height:33vh;overflow:auto;overscroll-behavior:contain}
+#wb-scope-dialog label:not([hidden]){display:flex;align-items:center;gap:12px;padding:10px 4px;min-height:44px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#wb-scope-dialog input[type=checkbox]{appearance:auto;width:20px;height:20px;flex:none;accent-color:var(--ink)}
+#wb-scope-dialog [hidden]{display:none!important}
+@media(max-width:360px){#v-worlds #wb-selected-count{width:100%;text-align:center}}
 </style></body></html>
