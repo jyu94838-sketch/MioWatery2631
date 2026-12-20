@@ -5553,8 +5553,9 @@ body :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios>
 #forum-screen.threads-ios .th-cut button{flex:1;height:50px}
 #forum-screen.threads-ios .th-options button{height:66px;width:100%;padding:0 20px;font-weight:600;justify-content:space-between}
 #forum-screen.threads-ios .th-options button+button{border-top:.5px solid var(--rule)}
-#forum-screen.threads-ios .th-util{margin-top:14px;color:var(--ink);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;font-size:14px;border:1px solid var(--rule);border-radius:20px;padding:6px}
-#forum-screen.threads-ios .th-util button{padding:6px;min-height:44px}
+#forum-screen.threads-ios .th-util{margin:clamp(20px,4vh,36px) auto 0;color:var(--low);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;font-size:clamp(12px,3.4vw,13px);max-width:260px}
+#forum-screen.threads-ios .th-util button{padding:4px 0;min-width:0;min-height:44px}
+#forum-screen.threads-ios .th-util button:last-child{grid-column:2}
 :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios .th-heading,#forum-dm-list-screen.threads-ios .title{display:flex;align-items:center;font-size:30px!important;font-weight:750;color:var(--ink)!important;min-height:58px;gap:4px}
 #forum-screen.threads-ios :is(.th-find,.forum-activity-view){padding:0px 16px 0}
 :is(#forum-screen,#forum-profile-screen,#forum-dm-list-screen).threads-ios :is(.th-field,.forum-inbox-search){display:flex;align-items:center;gap:8px;border-radius:16px;height:44px;background:var(--wash)!important;color:var(--low);padding:0 13px;border:0}
@@ -10668,7 +10669,7 @@ function forumMountReadingViews() {
     },{passive:true});
     feed.addEventListener('keydown',e=>{if(e.key==='Escape'&&!veil.hidden)toggle(false)});
     function toggle(on){feed.classList.toggle('th-open',on);drawer.inert=!on;veil.hidden=!on;
-        if(on){showTools(false);drawer.scrollTop=0}
+        if(on)drawer.scrollTop=0;
         bar.firstElementChild.setAttribute('aria-expanded',String(on));}
     bar.append(button('动态菜单',()=>toggle(true),'M4 7h16M4 17h16'),logo,search);
     feed.prepend(drawer,bar);feed.append(veil);toggle(false);
@@ -10683,7 +10684,7 @@ function forumMountReadingViews() {
     }
     nodes.home.addEventListener('click',()=>{feed.dataset.thMode='';feed.classList.remove('th-friends');},true);
     const head=el('div','th-row');
-    head.append(el('b','','动态'),item('新建串文',openCompose,'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12h10M12 7v10'),button('更多功能',()=>showTools(util.hidden),'M3 21l2-6L17 3q1-1 2 0l2 2q1 1 0 2L9 19Z M5 15l4 4 M15 5l4 4'));
+    head.append(el('b','','动态'),item('新建串文',openCompose,'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12h10M12 7v10'),item('更多功能',()=>click('forum-more-btn'),'M3 21l2-6L17 3q1-1 2 0l2 2q1 1 0 2L9 19Z M5 15l4 4 M15 5l4 4'));
     cut.append(item('喜欢',()=>select('liked'),heart),item('收藏',()=>select('favorited'),'M5 21V5Q5 3 7 3H17Q19 3 19 5V21L12 16Z'));
     const limited=item('限时帖',()=>select('ghost'));limited.insertAdjacentHTML('beforeend',icon(ghost));
     options.append(item('为你推荐',()=>select('all')),item('已关注',()=>select('following')),limited);
@@ -10699,13 +10700,6 @@ function forumMountReadingViews() {
   select('all');renderForumPosts(db.forumPosts,'all')
  })
 }),item('绑定角色',()=>click('forum-link-btn')),item('角色动态',()=>{select('all');feed.classList.add('th-friends');}),item('私密文件夹',()=>select('archive')),item('更多筛选',()=>feed.classList.toggle('th-filters')));
-    util.append(item('更多设置',()=>click('forum-more-btn')));
-    function showTools(on){
-        util.hidden=!on;
-        head.lastElementChild.setAttribute('aria-expanded',String(on));
-        if(on)util.scrollIntoView({block:'nearest'});
-    }
-    showTools(false);
     drawer.append(head,cut,options,util);
     const promptBar=button('新建串文',openCompose);
     promptBar.classList.add('th-prompt');composer.before(promptBar);
