@@ -237,6 +237,7 @@ window.mioOnlineInit = ({getState,getStack,R,go,back,esc,toast,hm,iosSheet,fsEdi
       if(me&&m.pending){const s=document.createElement('button');s.type='button';s.className='mio-read-stamp';s.style.cssText='border:0;background:none;padding:0;font:inherit;font-size:11px;color:var(--sub)';s.textContent=m.pending==='failed'?'发送失败 · 点此重试':'发送中…';if(m.pending==='failed')s.onclick=()=>{m.pending='queued';renderChat(false);drainOutbox(active)};else s.disabled=true;bw.appendChild(s)}
       else if(me&&p.receipts!==false){const s=document.createElement('span');s.className='mio-read-stamp';s.dataset.netReceipt=m.id;s.textContent=receiptText(m);bw.appendChild(s)}
       if(pop){r.classList.toggle('pop-last',end);window.miaoGroupBubble(b,m,me?'':m.anonymous?'匿名成员':(m.sender_name||'群成员')+(m.bot_id?' · AI':''),sender(m));const receipt=bw.querySelector('[data-net-receipt]');if(receipt){receipt.className='pop-count';b.querySelector('.pop-time').appendChild(receipt);formatGroupReceipt(receipt,m)}}
+      if(active.group)window.mioGroupTranslation?.(col,m,null);
       r.append(a,col);fragment.appendChild(r)
     });
     if(!display.length){const d=document.createElement('div');d.className='dd';d.textContent=!chatLoaded?($n('net-status').hidden?'正在加载聊天记录…':'聊天记录暂未加载成功，请点击上方重试'):active.group?'群聊已建立，等待好友加入并发送消息':'已成为好友，发条消息吧';fragment.appendChild(d)}box.replaceChildren(fragment);if(reuse)refreshReceipts();if(scroll&&(near||!top))box.scrollTop=box.scrollHeight;else box.scrollTop=top;

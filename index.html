@@ -3410,7 +3410,7 @@ html[data-theme="dark"] #v-iff .iff-wbi input{accent-color:#af9c84}
 <div id="modal"><div><textarea></textarea><div class="bt"><button class="btn no">取消</button><button class="btn fill ok">保存</button></div></div></div>
 <div id="toast"></div>
 
-<script id="mio-online-loader" src="online.js?v=18" defer></script>
+<script id="mio-online-loader" src="online.js?v=19" defer></script>
 <script>
 (async function(){
 
@@ -13374,6 +13374,55 @@ async function mioGroupThought(p,m,transcript,valid,items,store=true){
  mioThoughtPending.add(m);
  try{const raw=await ask([{role:'system',content:'你是虚构角色「'+p.name+'」。'+(p.prompt||'')+'\n根据群聊公开对话以及角色性格，以角色第一人称写出该条消息当时未说出口的内心想法。只输出简短心声正文，不要代替其他人发言，不要猜测匿名成员身份或编造私聊信息。'},{role:'user',content:'群聊公开对话：\n'+transcript+'\n该角色的消息：'+m.content}],null,undefined,cfg);if(!valid())return;const thought=String(raw||'').trim();if(!thought)throw Error('没有返回心声');m.thought=thought;if(store)save();refresh()}catch(e){if(valid())refresh('心声补生成失败，关闭后点击头像重试。')}finally{mioThoughtPending.delete(m)}
 }
+const mioGroupTranslations=new WeakMap();
+function mioGroupForeign(value){
+ const s=value.replace(/https?:\/\/\S+|@[\w.]+/gi,'');
+ return /[唔嘅咗喺佢冇啲哋嘢咩乜咁睇嚟攞嗰畀俾噉嘥嬲攰靚餸啱喎囉搵係講凍親]|屋企|行錯|行错|老豆|落雨|食飯|食饭未|返工|得閒|点解|真系|系咪|飲茶|鍾意|出黎|多謝|早唞|傾偈/u.test(s)||
+  /[^\p{Script=Han}\p{Script=Latin}\P{L}]|\p{Script=Latin}{2,}/u.test(s);
+}
+window.mioGroupTranslation=function(col,m,localGroup){
+ const text=String(m.content||'').trim();
+ if(!text||m.pending||m.recalled)return;
+ const saved=localGroup&&typeof m.groupZh==='string'?m.groupZh.trim():'';
+ if(!saved&&!mioGroupForeign(text)&&!(localGroup&&m.pid!=='me'&&P(m.pid)&&ofForeign(P(m.pid))))return;
+ let state=mioGroupTranslations.get(m);
+ if(!state||state.text!==text){
+  state={text,translation:saved,open:!!saved};
+  mioGroupTranslations.set(m,state);
+ }
+ const btn=document.createElement('button'),owner=S.activeUserProfile;
+ btn.type='button';btn.className='mio-group-zh';
+ const paint=()=>{
+  const expanded=!!(state.translation&&state.open);
+  btn.disabled=!!state.busy;
+  btn.classList.toggle('expanded',expanded);
+  btn.setAttribute('aria-expanded',String(expanded));
+  btn.textContent=expanded?state.translation:state.busy?'翻译中…':state.error?'翻译失败 · 点击重试':'查看翻译';
+  btn.title=expanded?'收起翻译':btn.textContent;
+ };
+ if(state.busy)state.paint=paint;
+ btn.onclick=async e=>{
+  e.stopPropagation();
+  if(state.busy||owner!==S.activeUserProfile)return;
+  const log=col.closest('#gc-msgs,#net-msgs');
+  const refresh=()=>{
+   const near=log&&log.scrollHeight-log.clientHeight-log.scrollTop<32;
+   (state.paint||paint)();
+   if(near&&log.isConnected)log.scrollTop=log.scrollHeight;
+  };
+  if(state.translation){state.open=!state.open;refresh();return}
+  state.busy=true;refresh();
+  try{
+   const zh=String(await translateMsg(text,'简体中文',true)||'').trim();
+   if(owner!==S.activeUserProfile||String(m.content||'').trim()!==text)return;
+   if(!zh)throw Error('没有收到译文');
+   state.translation=zh;state.open=true;state.error=false;
+   if(localGroup&&mioGroups().includes(localGroup)&&localGroup.msgs.includes(m)){m.groupZh=zh;save()}
+  }catch(err){state.error=true;if(owner===S.activeUserProfile&&btn.isConnected)toast(err.message||'翻译失败')}
+  finally{state.busy=false;refresh();delete state.paint}
+ };
+ paint();col.appendChild(btn);
+};
 window.miaoGroupBubble=function(b,m,name,key,stamp){
  if(name){
   const el=document.createElement('div'),palette=['#269f91','#e6665e','#8463ce','#3586b9','#b47532','#be538b'];
@@ -13416,7 +13465,7 @@ function mioGroupRender(){
   const col=document.createElement('div');col.className='col';if(!pop&&!me&&first){const n=document.createElement('div');n.className='nm';n.textContent=p.name;col.appendChild(n)}
   const bw=document.createElement('div');bw.className='bw';const b=document.createElement('div');b.className='m';b.textContent=m.content;
   if(mioImageSafe(m.image)){b.classList.add('image-msg');b.textContent='';const img=document.createElement('img');img.src=m.image;img.alt='群聊图片';img.loading='lazy';img.className='mio-chat-image';b.appendChild(img);if(m.content){const caption=document.createElement('div');caption.textContent=m.content;b.appendChild(caption)}}
-  bw.appendChild(b);col.appendChild(bw);if(pop){const next=g.msgs[index];r.classList.toggle("pop-last",!next||next.pid!==m.pid||!!next.anonymous!==!!m.anonymous||next.t-m.t>300000||new Date(next.t).toDateString()!==new Date(m.t).toDateString());window.miaoGroupBubble(b,m,me?"":p.name,m.pid,me&&g.readReceipts!==false?mioReceipt(m):"")}else if(me&&g.readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);col.appendChild(receipt)}r.append(avatar,col);box.appendChild(r);last=m;
+  bw.appendChild(b);col.appendChild(bw);if(pop){const next=g.msgs[index];r.classList.toggle("pop-last",!next||next.pid!==m.pid||!!next.anonymous!==!!m.anonymous||next.t-m.t>300000||new Date(next.t).toDateString()!==new Date(m.t).toDateString());window.miaoGroupBubble(b,m,me?"":p.name,m.pid,me&&g.readReceipts!==false?mioReceipt(m):"")}else if(me&&g.readReceipts!==false){const receipt=document.createElement('span');receipt.className='mio-read-stamp'+(m.readAt?'':' unread');receipt.textContent=mioReceipt(m);col.appendChild(receipt)}window.mioGroupTranslation(col,m,g);r.append(avatar,col);box.appendChild(r);last=m;
  }
  if(!g.msgs.length){const e=document.createElement('div');e.className='dd';e.textContent='群聊已创建，发条消息开始聊天';box.appendChild(e)}
  if(job){const notice=document.createElement('div');notice.className='dd';notice.setAttribute('role','status');notice.textContent=job.count+' 位群成员正在回复…';box.appendChild(notice)}
@@ -13438,7 +13487,7 @@ function mioGroupButton(){
  const busy=mioGroupJobs.has(g.id),waiting=g.msgs.at(-1)?.pid==='me';
  btn.disabled=busy;
  btn.setAttribute('aria-label',busy?'群聊生成中':waiting&&!ta.value.trim()?'生成群聊回复':'发送消息');
- ta.placeholder=busy?'群成员正在回复…':waiting?'再点发送生成回复，或继续输入':'输入一条信息';
+ ta.placeholder=busy?'群成员正在回复…':waiting?'再点发送生成回复':'输入一条信息';
 }
 function mioGroupRows(raw,roles,interactive){
  const body=parseAI(raw),rows=Array.isArray(body)?body:body?.messages||body?.replies;
@@ -13458,7 +13507,9 @@ function mioGroupRows(raw,roles,interactive){
    const content=typeof value==='string'?value.trim():'';
    if(!content||content==='[SKIP]'||(counts.get(p.id)||0)>=(interactive?5:4))continue;
    counts.set(p.id,(counts.get(p.id)||0)+1);
-   result.push({pid:p.id,name:p.name,content,anonymous});
+   const tr=part?.translation??part?.tr??(row.messages?.length===1?row.translation:'');
+   const zh=typeof tr==='string'?tr.trim():'';
+   result.push({pid:p.id,name:p.name,content,anonymous,...(zh&&zh!==content?{groupZh:zh}:{})});
   }
  }
  if(!result.length)throw Error('没有可显示的群成员回复');
@@ -13508,7 +13559,7 @@ async function mioGroupSend(continueOnly=false,image=''){
    const sys='请一次生成一轮多人群聊。群成员：'+all.map(x=>x.name).join('、')+'。用户：'+S.me.name+'。仅扮演以下分配的角色，每人只知道自己的私有资料与群内公开消息。不得公开私聊、私有记忆或心声。匿名者不得暴露身份，也不要猜测他人身份。\n'+JSON.stringify(profiles)+
     '\n本轮只允许以下 speaker 编号：'+roles.map(x=>x.tag).join('、')+'。每个编号都要参与，每人1到4条短消息，按自然发言顺序排列。不得代替用户或其他人发言。'+
     (interactive?'角色可以交错发言、接话、互相回应，避免逐个重复同一个问题。':'各自回应用户，不互相接话。')+
-    '严格输出一个 JSON 对象，格式为 {"messages":[{"speaker":"'+roles[0].tag+'","text":"一条公开消息","thought":"该角色本轮私下心声","thought_tr":"外语心声的简体中文翻译"}]}。每个角色首次发言附带心声，匿名角色心声留空。不要在正文加角色名或编号。';
+    '严格输出一个 JSON 对象，格式为 {"messages":[{"speaker":"'+roles[0].tag+'","text":"一条公开消息","translation":"该条简体中文译文","thought":"该角色本轮私下心声","thought_tr":"外语心声的简体中文翻译"}]}。每个角色按自己的语言设定发言，text 只写原文。每条外语、粤语或混合语消息都在该条 translation 字段给出自然的简体中文普通话译文，保留语气、换行与表情。普通话消息 translation 留空。翻译只含公开内容，禁止加入身份、昵称和心声。每个角色首次发言附带心声，匿名角色心声留空。不要在正文加角色名或编号。';
    const raw=await ask([{role:'system',content:sys},{role:'user',content:input}],null,undefined,cfg);
    return mioGroupRows(raw,roles,interactive);
   }));
@@ -16209,5 +16260,11 @@ html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>*{max-width:100%
 html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on :is(#gc-ta,#net-ta){font-size:max(16px,1rem)!important;max-height:24vh;max-height:24dvh}
 html body #v-mio-online-chat.mio-room.view.on>.bar #net-search{margin-left:auto!important}
 html body #v-mio-online-chat.mio-room.view.on>.bar #net-title{max-width:calc(100% - 176px)!important}
+</style>
+<style>
+:is(#gc-msgs,#net-msgs) .col>.mio-group-zh{display:block;align-self:flex-start;max-width:100%;box-sizing:border-box;background:transparent;color:var(--sub);border:0;padding:5px 4px;margin:2px 0 0;min-height:28px;font-size:13px;line-height:1.45;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+:is(#gc-msgs,#net-msgs) .me .col>.mio-group-zh{align-self:flex-end;margin-left:auto}
+:is(#gc-msgs,#net-msgs) .col>.mio-group-zh.expanded{color:#fff;background:#171719;border-radius:10px;padding:5px 10px;font-size:max(13px,calc(var(--chat-font-size,15px) - 1px))}
+[data-theme=dark] :is(#gc-msgs,#net-msgs) .col>.mio-group-zh.expanded{background:#f7f7f8;color:#111}
 </style>
 </body></html>
