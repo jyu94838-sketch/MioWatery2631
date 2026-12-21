@@ -3237,8 +3237,15 @@ html[data-theme="dark"] #v-iff .iff-wbi input{accent-color:#af9c84}
   <div class="body settings-sub" id="settings-font" style="display:none">
     <div class="cap">Font & Display</div><div class="card">
       <label style="margin-top:0">Current Font</label><select id="font-select"></select>
-      <div class="font-preview" id="font-preview">Font Preview Aa<br>Make today a beautiful day.<br>Hello, world 1234567890</div>
+      <div class="font-preview" id="font-preview">字体预览 · 水汪汪 Aa<br>Make today a beautiful day.<br>Hello, world 1234567890</div>
       <div style="display:flex;gap:8px;margin-top:10px"><button class="btn fill" id="font-file" type="button" style="margin:0;flex:1">Upload Font File</button><button class="btn" id="font-url" type="button" style="margin:0;flex:1">Add Font URL</button></div>
+      <div id="font-url-panel" hidden style="margin-top:12px">
+        <label for="font-address">Font URL · 字体链接</label>
+        <input id="font-address" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/font.woff2" style="width:100%;min-width:0;font-size:16px;box-sizing:border-box">
+        <label for="font-name">Display Name · 名称（可选）</label>
+        <input id="font-name" type="text" maxlength="80" placeholder="默认使用文件名" style="width:100%;min-width:0;font-size:16px;box-sizing:border-box">
+        <div style="display:flex;gap:8px"><button type="button" class="btn" id="font-cancel" style="flex:1">取消</button><button type="button" class="btn fill" id="font-apply" style="flex:2">保存并应用</button></div>
+      </div>
       <p class="note" id="font-status" role="status" aria-live="polite"></p>
       <button class="btn del" id="font-del" type="button">Delete Selected Custom Font</button>
       <button class="btn" id="font-default" type="button">Restore Default Font</button>
@@ -10319,7 +10326,49 @@ const fontQuote=v=>JSON.stringify(String(v||'').replace(/[\u0000-\u001f\u007f]/g
 function fontHttps(v){const u=new URL(String(v).trim());if(u.protocol!=='https:'||u.username||u.password)throw new Error('Use a valid HTTPS font URL');return u}
 const fontGoogle=u=>u.hostname==='fonts.googleapis.com'&&/^\/css2?$/.test(u.pathname);
 function fontUnload(id){const x=fontLoaded.get(id);if(x?.face)document.fonts.delete(x.face);if(x?.link)x.link.remove();fontLoaded.delete(id)}
-function fontLoad(f){if(fontLoaded.has(f.id))return Promise.resolve(true);if(fontInflight.has(f.id))return fontInflight.get(f.id);const task=Promise.resolve().then(async()=>{let objectUrl='',link=null;try{let face;if(f.kind==='file'){const data=await fontGet(f.id);if(!data)throw new Error('Font file is missing. Import it again.');objectUrl=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));face=new FontFace(f.family,'url('+fontQuote(objectUrl)+')');await face.load();document.fonts.add(face)}else if(f.kind==='url'){const u=fontHttps(f.url);face=new FontFace(f.family,'url('+fontQuote(u.href)+')');await face.load();document.fonts.add(face)}else{const u=fontHttps(f.url);if(!fontGoogle(u))throw new Error('Only Google Fonts stylesheets and direct font URLs are supported');link=document.createElement('link');link.rel='stylesheet';link.href=u.href;link.referrerPolicy='no-referrer';await new Promise((res,rej)=>{link.onload=res;link.onerror=()=>rej(new Error('Font stylesheet failed to load'));document.head.appendChild(link)});const faces=await document.fonts.load('16px '+fontQuote(f.family),'Aa你好');if(!faces.length)throw new Error('Font not found. Check its family name.')}fontLoaded.set(f.id,{face,link});return true}catch(e){link?.remove();toast('Font failed to load: '+(e.message||'Check URL, storage or cross-origin permissions'));return false}finally{if(objectUrl)URL.revokeObjectURL(objectUrl);fontInflight.delete(f.id)}});fontInflight.set(f.id,task);return task}
+function fontLoad(f){
+ if(fontLoaded.has(f.id))return Promise.resolve(true);
+ if(fontInflight.has(f.id))return fontInflight.get(f.id);
+ const task=Promise.resolve().then(async()=>{
+  let link=null,face,timer,controller=new AbortController();
+  const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{reject(Error('字体下载超时，请检查网络后重试'));controller.abort()},60000)});
+  try{
+   const load=async()=>{
+    if(f.kind==='file'||f.kind==='url'){
+     let bytes=await fontGet(f.id).catch(()=>null),downloaded=false;
+     if(!bytes){
+      if(f.kind==='file')throw Error('本地字体文件丢失，请重新上传');
+      const u=fontHttps(f.url);
+      let response;
+      try{response=await fetch(u.href,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'})}
+      catch{throw Error('无法下载字体，请检查网络或链接的跨域权限，也可以用 Upload Font File 上传字体文件。')}
+      if(!response.ok)throw Error('下载失败（HTTP '+response.status+'），请检查字体直链');
+      bytes=await response.arrayBuffer();downloaded=true;
+     }
+     if(bytes instanceof Blob)bytes=await bytes.arrayBuffer();
+     try{face=new FontFace(f.family,bytes);await face.load()}
+     catch{throw Error('无法解析字体，请使用 TTF、OTF、WOFF 或 WOFF2 文件直链')}
+     return downloaded?bytes:null;
+    }
+    const u=fontHttps(f.url);
+    if(!fontGoogle(u))throw Error('请使用 Google Fonts 样式表或字体文件直链');
+    link=document.createElement('link');link.rel='stylesheet';link.href=u.href;link.referrerPolicy='no-referrer';
+    await new Promise((res,rej)=>{link.onload=res;link.onerror=()=>rej(Error('Google Fonts 加载失败，请检查网络或链接'));document.head.appendChild(link)});
+    const faces=await document.fonts.load('16px '+fontQuote(f.family),'Aa你好');
+    if(!faces.length)throw Error('找不到对应字体，请检查 Google Fonts 链接中的 family');
+   };
+   const bytes=await Promise.race([load(),timeout]);
+   if(face)document.fonts.add(face);
+   fontLoaded.set(f.id,{face,link});
+   if(bytes)fontPut(f.id,bytes).catch(()=>{});
+   return true;
+  }catch(e){
+   link?.remove();const msg=e.message||'字体加载失败，请重试';
+   $('#font-status').textContent=msg;toast(msg);return false;
+  }finally{clearTimeout(timer);fontInflight.delete(f.id)}
+ });
+ fontInflight.set(f.id,task);return task;
+}
 const fontStack=id=>{const b=FONT_BUILTIN.find(x=>x.id===id);if(b)return b.stack;const f=S.fonts.find(x=>x.id===id);return f?fontQuote(f.family)+','+FONT_BASE:FONT_BASE};
 function applyFont(){
  let st=$('#font-style');if(!st){st=document.createElement('style');st.id='font-style';document.head.appendChild(st)}
@@ -10333,8 +10382,8 @@ function fontUi(){
  const sel=$('#font-select');if(!sel)return;
  const all=()=>[...FONT_BUILTIN.map(x=>({id:x.id,name:x.name})),...S.fonts.map(x=>({id:x.id,name:x.name+' (Custom)'}))];
  const fill=()=>{sel.innerHTML=all().map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');sel.value=S.fontActive;$('#font-preview').style.fontFamily=fontStack(S.fontActive);$('#font-scale').value=S.fontScale;$('#font-scale-v').textContent=S.fontScale+'%';pzMount('#pz-font',pzFont)};
- const state=text=>{$('#font-status').textContent=text;for(const id of ['font-select','font-file','font-url','font-del','font-default'])$('#'+id).disabled=fontUiBusy};
- const work=async(text,fn)=>{if(fontUiBusy)return;fontUiBusy=true;state(text);try{await fn()}catch(e){toast('Font operation failed: '+(e.name==='QuotaExceededError'?'Not enough browser storage':e.message))}finally{fontUiBusy=false;state('');fill()}};
+ const state=text=>{if(text!==null)$('#font-status').textContent=text;for(const id of ['font-address','font-name','font-apply','font-cancel','font-select','font-file','font-url','font-del','font-default'])$('#'+id).disabled=fontUiBusy};
+ const work=async(text,fn)=>{if(fontUiBusy)return;fontUiBusy=true;state(text);try{await fn()}catch(e){state(e.name==='QuotaExceededError'?'设备存储不足':e.message||'字体操作失败')}finally{fontUiBusy=false;state($('#font-status').textContent===text?'':null);fill()}};
  const use=async id=>{const f=S.fonts.find(x=>x.id===id);if(f&&!(await fontLoad(f)))return false;S.fontActive=id;applyFont();save();return true};
  fill();state(fontUiBusy?'Processing font…':'');
  sel.onchange=()=>work('Loading font…',()=>use(sel.value));
@@ -10342,12 +10391,34 @@ function fontUi(){
  $('#font-file').onclick=()=>{if(fontUiBusy)return;const i=document.createElement('input');i.type='file';i.accept='.ttf,.otf,.woff,.woff2,font/*';
   i.onchange=()=>{const file=i.files&&i.files[0];if(!file)return;work('Saving and loading font… Large files may take a moment.',async()=>{const base=file.name.replace(/\.[^.]+$/,''),nm=await askText('Font display name',base);if(nm===null)return;const id=uid(),f={id,name:(nm||'').trim()||base,kind:'file',family:'xf'+id,size:file.size};await fontPut(id,file);S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);await fontDel(id).catch(()=>{});return}toast('Font imported and applied globally')})};
   i.click()};
- $('#font-url').onclick=()=>work('Configuring font URL…',async()=>{
-  const raw=((await askText('Paste an HTTPS font file URL or Google Fonts link','https://...'))||'').trim();if(!raw)return;const u=fontHttps(raw),id=uid(),css=fontGoogle(u);let fam=css?(u.searchParams.get('family')||'').split(':')[0].trim():'xf'+id;
-  if(css&&!fam){const a=await askText('Google Fonts family name (font-family)','e.g. Noto Serif SC');if(!a||!a.trim())return;fam=a.trim()}
-  let dn=css?fam:u.pathname.split('/').pop().replace(/\.[^.]+$/,'');try{dn=decodeURIComponent(dn)}catch(_){}const nm=await askText('Font display name',dn||'Custom Font');if(nm===null)return;
-  const f={id,name:(nm||'').trim()||dn||'Custom Font',kind:css?'css':'url',family:fam,url:u.href};state('Downloading font…');S.fonts.push(f);if(!(await use(id))){S.fonts=S.fonts.filter(x=>x.id!==id);return}toast('Font added and applied globally')});
- $('#font-del').onclick=()=>work('Deleting font…',async()=>{const f=S.fonts.find(x=>x.id===sel.value);if(!f)return toast('Built-in fonts cannot be deleted');if(!confirm('Delete custom font “'+f.name+'”?'))return;if(f.kind==='file')await fontDel(f.id);fontUnload(f.id);S.fonts=S.fonts.filter(x=>x.id!==f.id);S.fontPresets.forEach(p=>{if(p.font===f.id)p.font='sys'});if(S.fontActive===f.id)S.fontActive='sys';applyFont();save()});
+ const panel=$('#font-url-panel'),address=$('#font-address'),name=$('#font-name'),submit=$('#font-apply');
+ const closePanel=()=>{panel.hidden=true;address.value=name.value='';submit.textContent='保存并应用'};
+ $('#font-url').onclick=()=>{panel.hidden=false;state('');address.focus()};
+ $('#font-cancel').onclick=()=>{closePanel();state('')};
+ address.onkeydown=name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit.click()}};
+ submit.onclick=()=>work('正在下载并验证字体…',async()=>{
+  let u;
+  try{u=fontHttps(address.value.trim())}catch{return state('请粘贴有效的 HTTPS 字体直链或 Google Fonts 链接')}
+  const css=fontGoogle(u),existing=S.fonts.find(x=>x.url===u.href),id=existing?.id||uid();
+  const family=css?(u.searchParams.get('family')||'').split(':')[0].trim():'xf'+id;
+  if(!family)return state('Google Fonts 链接缺少 family 参数');
+  let title=css?family:u.pathname.split('/').pop().replace(/\.[^.]+$/,'');
+  try{title=decodeURIComponent(title)}catch{}
+  const label=name.value.trim()||existing?.name||title||'Custom Font';
+  const f=existing||{id,name:label,kind:css?'css':'url',family,url:u.href};
+  submit.textContent='正在加载…';
+  if(!await fontLoad(f)){submit.textContent='重试';return}
+  const previous=S.fontActive,oldName=f.name;
+  if(!existing)S.fonts.push(f);
+  f.name=label;S.fontActive=id;applyFont();
+  if(!await save()){
+   S.fontActive=previous;f.name=oldName;
+   if(!existing){S.fonts=S.fonts.filter(x=>x!==f);fontUnload(id);fontDel(id).catch(()=>{})}
+   applyFont();submit.textContent='重试';return state('保存失败，请检查设备存储后重试');
+  }
+  closePanel();state('已保存并应用 · '+label);toast('已应用字体 '+label);
+ });
+ $('#font-del').onclick=()=>work('Deleting font…',async()=>{const f=S.fonts.find(x=>x.id===sel.value);if(!f)return toast('Built-in fonts cannot be deleted');if(!confirm('Delete custom font “'+f.name+'”?'))return;if(f.kind==='file')await fontDel(f.id);else if(f.kind==='url')await fontDel(f.id).catch(()=>{});fontUnload(f.id);S.fonts=S.fonts.filter(x=>x.id!==f.id);S.fontPresets.forEach(p=>{if(p.font===f.id)p.font='sys'});if(S.fontActive===f.id)S.fontActive='sys';applyFont();save()});
  $('#font-scale').oninput=e=>{S.fontScale=Number(e.target.value);$('#font-scale-v').textContent=S.fontScale+'%';applyFont()};
  $('#font-scale').onchange=()=>save();
  $('#font-scale-reset').onclick=()=>{S.fontScale=100;applyFont();save();fill()};
