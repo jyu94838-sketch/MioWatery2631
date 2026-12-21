@@ -16120,14 +16120,20 @@ html.mio-chat-keyboard body :is(#ta,#of-ta,#gc-ta,#net-ta){font-size:max(16px,1e
 .mio-clear .danger{background:#c22c35;color:white}
 html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on{
  display:flex!important;flex-direction:column!important;align-items:stretch!important;box-sizing:border-box!important;overflow:hidden!important;
- padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important;min-height:0!important;height:100%;height:100dvh;max-width:none!important;width:100%!important;
+ /* Reserve the status area outside the toolbar so adaptive alignment cannot count it twice. */
+ --room-top:max(var(--sat,0px),var(--mio-safe-top,0px));
+ padding:var(--room-top) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)!important;min-height:0!important;height:100%;height:100dvh;max-width:none!important;width:100%!important;
 }
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on.miao-pop>.bar::before{
+ content:"";position:absolute;inset:auto 0 100%;height:var(--room-top);background:var(--bg);pointer-events:none;
+}
+html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on.miao-pop>.bar>button{box-sizing:border-box;min-height:44px;max-height:44px}
 html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>.bar{
  position:relative!important;inset:auto!important;box-sizing:border-box!important;flex:none!important;display:flex!important;align-items:center!important;justify-content:space-between!important;
- height:calc(46px + var(--sat,0px))!important;min-height:0!important;padding:var(--sat,0px) 10px 0!important;margin:0!important;
+ height:46px!important;min-height:0!important;padding:0 10px!important;margin:0!important;
 }
 html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>.bar :is(#gc-title,#net-title){
- position:absolute!important;top:calc(50% + var(--sat,0px) / 2)!important;left:50%!important;transform:translate(-50%,-50%)!important;
+ position:absolute!important;top:50%!important;left:50%!important;transform:translate(-50%,-50%)!important;
  max-width:calc(100% - 126px)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0!important;padding:0!important;
 }
 html body :is(#v-mio-group,#v-mio-online-chat.mio-room).view.on>:is(#gc-msgs,#net-msgs){
